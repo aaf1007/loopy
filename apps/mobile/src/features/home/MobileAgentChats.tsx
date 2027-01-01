@@ -32,6 +32,7 @@ export function MobileAgentChats({
   host,
   scratchRoot,
   current,
+  startNew = false,
   close,
 }: {
   environmentId: EnvironmentId;
@@ -39,13 +40,14 @@ export function MobileAgentChats({
   host: string | undefined;
   scratchRoot: string | undefined;
   current?: ThreadId;
+  startNew?: boolean;
   close: () => void;
 }) {
   const gt = useGT();
   const selectDetail = useSelectWorkspaceDetail();
   const ready = useAtomValue(composerDraftsLoadedAtom);
   const opening = useRef(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(startNew);
   const { openPendingTask } = usePendingTaskListActions((params) =>
     selectDetail({ name: "Thread", params }),
   );

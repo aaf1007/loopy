@@ -29,6 +29,8 @@ import type { HomeProfiles } from "./useHomeProfiles";
 import { MobileBotAvatar } from "../threads/MobileBots";
 import { resolveThreadListV2Status } from "../threads/threadListV2";
 
+import { repeatedProjectTitles } from "../../lib/repeatedProjectTitles";
+import { AgentChatRows } from "./AgentChatRows";
 import { MobileAgentChats } from "./MobileAgentChats";
 
 export function BotHomes({
@@ -36,9 +38,19 @@ export function BotHomes({
   label,
   groups,
   history,
-}: HomeProfiles & { history: AgentHistory }) {
+  expanded,
+  current,
+  expand,
+  open,
+}: HomeProfiles & {
+  history: AgentHistory;
+  expanded: string | null;
+  current: string | null;
+  expand: (id: string | null) => void;
+  open: (chat: AgentChat) => void;
+}) {
   const gt = useGT();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ id: string; startNew: boolean } | null>(null);
   const launch = useOpenMobileHome(environmentId);
   const { presentation: host } = useEnvironmentPresentation(environmentId);
   const capabilities =
@@ -61,8 +73,8 @@ export function BotHomes({
   };
   const coding = (bot: BotSummary) => !!capabilities?.botProjectChats && isCodingAgent(bot);
   const active =
-    selected &&
-    groups.flatMap((group) => group.bots).find((bot) => bot.id === selected && coding(bot));
+    sheet &&
+    groups.flatMap((group) => group.bots).find((bot) => bot.id === sheet.id && coding(bot));
   const [all, setAll] = useState(false);
   const index = capabilities?.botProjectChats
     ? agentProjectChats(history, environmentId, host?.serverConfig?.scratchWorkspaceRoot)
@@ -85,24 +97,47 @@ export function BotHomes({
                 {heading}
               </Text>
             )}
-            {(all ? group.bots : group.bots.slice(0, 6)).map((bot) => (
-              <BotHomeRow
-                key={bot.id}
-                environmentId={environmentId}
-                bot={bot}
-                job={homeJob(bot, visibility)?.status}
-                coding={coding(bot)}
-                chats={coding(bot) ? index?.forAgent(bot.id) : undefined}
-                onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
-              />
-            ))}
+            {(all ? group.bots : group.bots.slice(0, 6)).map((bot) => {
+              const agent = coding(bot);
+              const chats = agent ? index?.forAgent(bot.id) : undefined;
+              const showing = bot.id === expanded && agent;
+              const showSheet = (startNew: boolean) => setSheet({ id: bot.id, startNew });
+              return (
+                <View key={bot.id}>
+                  <BotHomeRow
+                    environmentId={environmentId}
+                    bot={bot}
+                    job={homeJob(bot, visibility)?.status}
+                    coding={agent}
+                    chats={chats}
+                    expanded={showing}
+                    onPress={() => {
+                      expand(!agent || showing ? null : bot.id);
+                      if (!agent) void launch(bot);
+                      else if (!chats?.length && !showing) showSheet(false);
+                    }}
+                  />
+                  {showing && chats && (
+                    <AgentChatRows
+                      chats={chats}
+                      repeated={repeatedProjectTitles(index?.projects ?? [])}
+                      current={current}
+                      open={open}
+                      hasHome={!!bot.homeThreadId}
+                      showAll={() => showSheet(false)}
+                      start={bot.enabled ? () => showSheet(true) : undefined}
+                    />
+                  )}
+                </View>
+              );
+            })}
           </View>
         );
       })}
       {groups.some((group) => group.bots.length > 6) && (
         <Pressable
           accessibilityRole="button"
-          className="min-h-12 justify-center px-3 active:bg-foreground/5"
+          className="min-h-[44px] android:min-h-[48px] justify-center px-3 active:bg-foreground/5"
           onPress={() => setAll(!all)}
         >
           <Text textRole="label" className="text-foreground-muted">
@@ -116,7 +151,8 @@ export function BotHomes({
           bot={active}
           host={label}
           scratchRoot={host?.serverConfig?.scratchWorkspaceRoot}
-          close={() => setSelected(null)}
+          startNew={sheet.startNew}
+          close={() => setSheet(null)}
         />
       )}
     </View>
@@ -192,6 +228,7 @@ export function useOpenMobileHome(environmentId: EnvironmentId) {
 }
 
 function BotHomeRow({
+  expanded,
   coding,
   chats,
   environmentId,
@@ -201,6 +238,7 @@ function BotHomeRow({
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: BotSummary;
+  readonly expanded: boolean;
   readonly coding: boolean;
   readonly chats: readonly AgentChat[] | undefined;
   readonly job: HomeJobStatus | undefined;
@@ -244,7 +282,11 @@ function BotHomeRow({
     : gt("Open {name} at Home", { name: bot.name });
   return (
     <Pressable
-      className="min-h-16 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:bg-foreground/5"
+      accessibilityState={coding ? { expanded } : undefined}
+      className={cn(
+        "min-h-16 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:bg-foreground/5",
+        expanded && "bg-foreground/10",
+      )}
       accessibilityRole="button"
       accessibilityLabel={`${open}, ${detail}`}
       onPress={onPress}

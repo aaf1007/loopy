@@ -799,10 +799,20 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
+  const [expandedAgent, setExpandedAgent] = useState<{
+    environmentId: EnvironmentId;
+    id: string;
+  } | null>(null);
   const bots = profiles.map((profile) => (
     <BotHomes
       key={profile.environmentId}
       {...profile}
+      expanded={expandedAgent?.environmentId === profile.environmentId ? expandedAgent.id : null}
+      current={selectedThreadKey}
+      expand={(id) => setExpandedAgent(id ? { id, environmentId: profile.environmentId } : null)}
+      open={(chat) =>
+        chat.task ? props.onSelectPendingTask(chat.task) : selectThread(chat.thread)
+      }
       history={{
         projects: props.projects,
         threads: props.threads,
@@ -883,7 +893,7 @@ export function HomeScreen(props: HomeScreenProps) {
       {bots}
       {hasProfiles && !selectingThreads ? (
         <Pressable
-          className="min-h-12 flex-row items-center gap-3 px-5 active:bg-foreground/5"
+          className="min-h-[44px] android:min-h-[48px] flex-row items-center gap-3 px-5 active:bg-foreground/5"
           accessibilityRole="button"
           accessibilityLabel={gt("Projects")}
           accessibilityState={{ expanded: !hideProjects }}
