@@ -1,4 +1,7 @@
-import { homeLaunchPrompt } from "@t3tools/client-runtime/state/home-launch-approval";
+import {
+  launchSourceBot,
+  homeLaunchPrompt,
+} from "@t3tools/client-runtime/state/home-launch-approval";
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
@@ -6,6 +9,7 @@ import {
 import { msg, T, useMessages } from "gt-react";
 import { ShieldIcon } from "lucide-react";
 import { memo, use } from "react";
+import { useQuietThreadShell } from "../../state/entities";
 import { type PendingApproval } from "../../session-logic";
 import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -47,25 +51,26 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
 }: {
   approval: PendingApproval;
 }) {
-  const { botHome, respondingRequestIds, canOperateThread, onRespondToApproval } =
+  const { threadRef, respondingRequestIds, canOperateThread, onRespondToApproval } =
     use(TimelineRowCtx);
   const m = useMessages();
   const presentation = APPROVAL_PRESENTATION[approval.requestKind];
   const canRespond = approval.responseCapability === "live";
-  const prompt = homeLaunchPrompt(approval, botHome);
+  const source = launchSourceBot(useQuietThreadShell(threadRef));
+  const prompt = homeLaunchPrompt(approval, !!source);
   const actions =
-    canRespond && onRespondToApproval ? (
-      <ComposerPendingApprovalActions
-        presentation={prompt ? "handoff" : "inline"}
-        requestId={approval.requestId}
-        disabled={!canOperateThread}
-        isResponding={respondingRequestIds.includes(approval.requestId)}
-        canRespond={canRespond}
-        options={approval.options}
-        onRespondToApproval={onRespondToApproval}
-      />
-    ) : null;
-  if (prompt) return <HomeLaunchApproval prompt={prompt}>{actions}</HomeLaunchApproval>;
+    canRespond && onRespondToApproval
+      ? {
+          requestId: approval.requestId,
+          disabled: !canOperateThread,
+          isResponding: respondingRequestIds.includes(approval.requestId),
+          canRespond,
+          options: approval.options,
+          onRespondToApproval,
+        }
+      : null;
+  if (source && prompt)
+    return <HomeLaunchApproval source={source} prompt={prompt} actions={actions} />;
   return (
     <WorkLogRow
       role="group"
@@ -110,7 +115,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
                   <span aria-hidden className="text-muted-foreground">
                     ·
                   </span>
-                  {actions}
+                  <ComposerPendingApprovalActions {...actions} presentation="inline" />
                 </>
               ) : null}
             </>

@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { launchSourceBot } from "@t3tools/client-runtime/state/home-launch-approval";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   botProjectRequestPreview,
@@ -22,8 +24,7 @@ import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useThreadDisplayedPullRequest } from "../ThreadStatusIndicators";
 import { environmentThreadDetails } from "../../state/threads";
-import { useEnvironment } from "../../state/environments";
-import { useHomeBot } from "../bots/useBots";
+import { useLaunchAccess } from "./useLaunchAccess";
 import type { HomeReportOutcome } from "./MessagesTimeline.logic";
 import { BotWorkerActions } from "./BotWorkerNavigation";
 import { Button } from "../ui/button";
@@ -66,16 +67,21 @@ export function CreatedThreadSummary(props: {
   const gt = useGT();
   const { item } = props;
   const home = useQuietThreadShell(scopeThreadRef(props.environmentId, item.threadId));
-  if (home?.bot?.home === true) {
+  const bot = launchSourceBot(home);
+  const destination = useQuietThreadShell(
+    bot ? scopeThreadRef(props.environmentId, item.targetThreadId) : null,
+  );
+  if (home && bot && (bot.home || home.projectId !== destination?.projectId)) {
     if (home.archivedAt != null || home.deletedAt != null) return null;
     return (
       <BotProjectThreadCard
         environmentId={props.environmentId}
         homeThreadId={item.threadId}
+        destination={destination}
         threadId={item.targetThreadId}
         launchRunId={item.targetRunId}
         outcome={props.homeOutcome}
-        selection={home.bot}
+        selection={bot}
         onOpen={props.onOpen}
       />
     );
@@ -120,10 +126,11 @@ function PendingProjectRequest(props: {
   return text ? <p className="line-clamp-2 pl-12 text-xs text-foreground/80">{text}</p> : null;
 }
 
-/** A project thread a bot's Home launched: where it runs, how it is doing, and its pull request. */
+/** A project thread a bot launched: where it runs, how it is doing, and its pull request. */
 function BotProjectThreadCard(props: {
   readonly environmentId: EnvironmentId;
   readonly homeThreadId: ThreadId;
+  readonly destination: EnvironmentThreadShell | null;
   readonly launchRunId: RunId | null;
   readonly outcome: HomeReportOutcome | undefined;
   readonly threadId: ThreadId;
@@ -134,16 +141,14 @@ function BotProjectThreadCard(props: {
   const m = useMessages();
   const worker = scopeThreadRef(props.environmentId, props.threadId);
   const home = scopeThreadRef(props.environmentId, props.homeThreadId);
-  const host = useEnvironment(props.environmentId);
-  const legacy =
-    host?.entry.enabled === true &&
-    host.connection.phase === "connected" &&
-    host.serverConfig != null &&
-    host.serverConfig.environment.capabilities.bots !== true;
-  const bot = useHomeBot(props.environmentId, props.selection);
-  const target = useQuietThreadShell(worker);
+  const { current, legacy, scratchWorkspaceRoot } = useLaunchAccess(
+    props.environmentId,
+    props.selection,
+    props.homeThreadId,
+  );
+  const target = props.destination;
   const shell =
-    (legacy || bot?.homeThreadId === props.homeThreadId) &&
+    current &&
     target &&
     target.deletedAt === null &&
     target.archivedAt == null &&
@@ -154,8 +159,7 @@ function BotProjectThreadCard(props: {
   const owner = useProject(
     shell === null ? null : scopeProjectRef(props.environmentId, shell.projectId),
   );
-  const project =
-    owner && !isScratchProject(owner, host?.serverConfig?.scratchWorkspaceRoot) ? owner : null;
+  const project = owner && !isScratchProject(owner, scratchWorkspaceRoot) ? owner : null;
   const available = project ? shell : null;
   const { status, anotherRun, requestId, error } = botProjectThreadDetails(available, props);
   const pullRequest = useThreadDisplayedPullRequest(

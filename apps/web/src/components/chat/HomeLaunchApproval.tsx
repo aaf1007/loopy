@@ -1,17 +1,30 @@
+import type { BotSelection } from "@t3tools/contracts";
 import { homeLaunchSections } from "@t3tools/client-runtime/state/home-launch-approval";
 import { T, useGT } from "gt-react";
 import { FolderIcon, GitBranchIcon, ShieldIcon } from "lucide-react";
-import { use, type ReactNode } from "react";
+import { use, type ComponentProps } from "react";
 import { useProjects } from "../../state/entities";
 import { BotAvatar } from "../bots/BotAvatar";
-import { useBots } from "../bots/useBots";
+import { useLaunchAccess } from "./useLaunchAccess";
+import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { TimelineRowCtx } from "./timelineRowContext";
 
-export function HomeLaunchApproval({ prompt, children }: { prompt: string; children: ReactNode }) {
+export function HomeLaunchApproval({
+  prompt,
+  source,
+  actions,
+}: {
+  prompt: string;
+  source: BotSelection;
+  actions: ComponentProps<typeof ComposerPendingApprovalActions> | null;
+}) {
   const gt = useGT();
   const { activeThreadEnvironmentId, threadRef } = use(TimelineRowCtx);
-  const { data } = useBots(activeThreadEnvironmentId);
-  const bot = data?.bots.find((candidate) => candidate.homeThreadId === threadRef?.threadId);
+  const { bot, current } = useLaunchAccess(
+    activeThreadEnvironmentId,
+    source,
+    threadRef?.threadId ?? null,
+  );
   const sections = homeLaunchSections(prompt, useProjects(), activeThreadEnvironmentId);
   return (
     <div
@@ -64,7 +77,15 @@ export function HomeLaunchApproval({ prompt, children }: { prompt: string; child
           </div>
         ) : null}
       </div>
-      {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
+      {actions ? (
+        <div className="flex flex-wrap gap-2">
+          <ComposerPendingApprovalActions
+            {...actions}
+            presentation="handoff"
+            disabled={!current || !!actions.disabled}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

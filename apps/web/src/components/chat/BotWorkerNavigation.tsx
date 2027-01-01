@@ -1,3 +1,7 @@
+import {
+  activeLaunchBot,
+  launchSourceBot,
+} from "@t3tools/client-runtime/state/home-launch-approval";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   acceptsWorkRevision,
@@ -15,7 +19,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { observeResize } from "~/lib/observeResize";
 import { useQuietThreadShell } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { useBots, useHomeBot, useOpenBotHome } from "../bots/useBots";
+import { useBots, useOpenBotHome } from "../bots/useBots";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { TiledThreadContext } from "./backgroundThread";
@@ -222,15 +226,10 @@ function HomeLink({ home }: { home: ScopedThreadRef }) {
   const gt = useGT();
   const navigate = useNavigate();
   const shell = useQuietThreadShell(home);
-  const bot = useHomeBot(home.environmentId, shell?.bot);
-  if (
-    !shell ||
-    shell.archivedAt !== null ||
-    shell.deletedAt !== null ||
-    !bot?.enabled ||
-    bot.homeThreadId !== home.threadId
-  )
-    return null;
+  const source = launchSourceBot(shell);
+  const { data } = useBots(home.environmentId, !!source);
+  const bot = activeLaunchBot(data, source, home.threadId);
+  if (!shell || shell.archivedAt !== null || shell.deletedAt !== null || !bot) return null;
   return (
     <ReturnLink
       label={gt("Back to {name}", { name: bot.name })}

@@ -3358,6 +3358,47 @@ it("shows the existing project card once when a Home completion report arrives",
   ).toBe("done");
 });
 
+it("returns from a reviewed project task to the exact coding lead chat without repeating the job", async () => {
+  using _restore = freshLaunch();
+  const destination = ProjectId.make("other-project");
+  const worker = { ...threadWithHistory("approved-cross-project", 1), projectId: destination };
+  const run = projectWork.runs[0]!;
+  const origin = {
+    ...projectWork,
+    items: [
+      ...projectWork.items,
+      {
+        ...assistantItem(projectWork.id, run.id, "reviewed-cross-project", 2, ""),
+        type: "thread_created" as const,
+        title: worker.title,
+        targetThreadId: worker.id,
+        targetRunId: worker.runs[0]!.id,
+        targetProviderInstanceId: worker.modelSelection!.instanceId,
+        targetModel: worker.modelSelection!.model,
+      },
+    ],
+  };
+  using _environment = installFakeEnvironment([origin, worker, home], {
+    extraProjects: [{ id: destination, title: "Export tools" }],
+    bots: { bots: [{ ...scout(home.id), kind: "coding" }], connectors: [] },
+    botProjectChats: true,
+  });
+  const drafts = useComposerDraftStore.getState();
+  drafts.setPrompt(scopeThreadRef(ENVIRONMENT_ID, origin.id), "Private source note");
+  drafts.setPrompt(scopeThreadRef(ENVIRONMENT_ID, worker.id), "Destination note");
+  const path = `/${ENVIRONMENT_ID}/${origin.id}`;
+  await using app = await renderApp(path);
+  const open = page.getByRole("button", { name: "Open in Code" });
+  const editor = page.getByTestId("composer-editor");
+  await open.click();
+  await expect.element(editor).toHaveTextContent("Destination note");
+  await page.getByRole("button", { name: "Back to Jira Scout" }).click();
+  await expect.element(editor).toHaveTextContent("Private source note");
+  expect(app.router.state.location.pathname).toBe(path);
+  expect(open.elements()).toHaveLength(1);
+  expect(dispatchedCommands().filter((command) => command.type !== "thread.visit")).toEqual([]);
+});
+
 it("opens the same approved worker alone, returning to Home with both drafts and the earlier split intact", async () => {
   using fixture = handoff("approved-job", { turns: 7 });
   const saved = addGroup(emptyViews, fixture.pair(projectWork), 1);

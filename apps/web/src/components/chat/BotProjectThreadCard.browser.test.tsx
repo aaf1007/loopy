@@ -11,25 +11,18 @@ const state = vi.hoisted(() => ({
   shells: new Map<string, unknown>(),
   openPullRequest: vi.fn(),
   authorized: true,
+  enabled: true,
 }));
 
-vi.mock(import("../bots/useBots"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useHomeBot: () =>
-    state.authorized
+vi.mock("../bots/useBots", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../bots/useBots")>()),
+  useBots: () => ({
+    data: state.authorized
       ? {
-          homeThreadId: ThreadId.make("home"),
-          id: "bot",
-          name: "Scout",
-          enabled: true,
-          revision: 1,
-          avatar: "Scout",
-          modelSelection: null,
-          pending: 0,
-          toolCount: 0,
-          needsReview: false,
+          bots: [{ homeThreadId: ThreadId.make("home"), id: "bot", enabled: state.enabled }],
         }
       : null,
+  }),
 }));
 
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
@@ -72,6 +65,7 @@ const launchedThreads = [
 function setupShells() {
   state.shells.clear();
   state.authorized = true;
+  state.enabled = true;
   state.openPullRequest.mockReset();
   state.openPullRequest.mockImplementation((event: Event) => event.preventDefault());
   state.shells.set("home", { bot: { id: "bot", home: true, revision: 1, projectId: null } });
@@ -158,6 +152,22 @@ it("opens a launched thread and its pull request", async () => {
   await expect.element(screen.getByText("Fix login")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Usage limit reached.")).not.toBeInTheDocument();
   expect(links.elements()).toHaveLength(0);
+});
+
+it("hides another project's result when the coding agent is disabled", async () => {
+  setupShells();
+  state.shells.set("project-chat", {
+    id: "project-chat",
+    projectId: "project:cue",
+    bot: { id: "bot", home: false, projectId: "project:cue" },
+  });
+  await using screen = await render(createdThreadCards("project-chat", () => {}));
+  const open = screen.getByRole("button", { name: "Open in Code" });
+  expect(open.elements()).toHaveLength(launchedThreads.length);
+  state.enabled = false;
+  await screen.rerender(createdThreadCards("project-chat", () => {}));
+  expect(open.elements()).toHaveLength(0);
+  await expect.element(screen.getByText("Fix login")).not.toBeInTheDocument();
 });
 
 it("keeps the plain card for threads created outside a bot's Home", async () => {
