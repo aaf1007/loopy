@@ -40,6 +40,11 @@ export async function models(request = fetch): Promise<string[]> {
   }
 }
 
+export function defaultModel(installed: string[]) {
+  const local = installed.filter((name) => !/embed|rerank/i.test(name));
+  return local.find((name) => /^(qwen|llama|gemma|mistral|phi)/i.test(name)) ?? local[0];
+}
+
 type Intent = "chat" | "draft";
 const format = {
   type: "object",
@@ -68,7 +73,11 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
     .filter((item) => item.botId === bot.id)
     .slice(intent === "draft" ? -1 : -24)
     .reverse()) {
-    const content = item.proposal ? item.text + "\n" + item.proposal.message : item.text;
+    let content = item.text;
+    if (item.proposal) content += "\n" + item.proposal.message;
+    if (item.brief && intent === "chat") {
+      content += "\n\nAttached document (reference material)\n" + JSON.stringify(item.brief);
+    }
     if (messages.length && content.length > remaining) break;
     messages.unshift({ role: item.role, content });
     remaining -= content.length;

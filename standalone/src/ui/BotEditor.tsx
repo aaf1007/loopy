@@ -128,7 +128,7 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
           value={model}
           onChange={(event) => setModel(event.target.value)}
         >
-          <option value="">No local model (use T3)</option>
+          <option value="">Automatic on this Mac</option>
           {bot?.model && !models.includes(bot.model) && (
             <option value={bot.model}>{bot.model}</option>
           )}
@@ -139,8 +139,8 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
           ))}
         </select>
         <p className="muted bot-hint">
-          Find installed models for private chat. If Ollama is closed, Loopy starts a local helper
-          until you quit.
+          Loopy uses an installed local chat model by default. Choose one here to use it for every
+          chat with this bot.
         </p>
         <div className="actions bot-model-actions">
           <button

@@ -1,4 +1,4 @@
-import { chat } from "./assistant.ts";
+import { chat, defaultModel, models } from "./assistant.ts";
 import { suggestHandoff } from "./handoff.ts";
 import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
@@ -229,31 +229,52 @@ export class Messenger {
     const replyKey = chatId ?? botId;
     const bot = this.#library.bot(botId);
     if (this.#replies.has(replyKey)) throw new Problem("This bot is already replying.");
-    const handoff = intent === "chat" && suggestHandoff(text, this.#catalog.projects);
+    this.#library.checkChat(botId, chatId);
+    const automatic = intent === "chat" && !command.brief;
+    const note =
+      automatic &&
+      !text.endsWith("?") &&
+      /^(?:please )?remember (?:that )?(.+)$/i.exec(text)?.[1]?.trim();
+    if (note) {
+      this.#library.remember(botId, note);
+      this.#library.message(botId, "user", text, { chatId });
+      this.#library.message(botId, "assistant", "I’ll remember that across our conversations.", {
+        chatId,
+        memory: true,
+      });
+      this.#emit();
+      return;
+    }
+    const handoff = automatic && suggestHandoff(text, this.#catalog.projects);
     if (handoff) {
       const project = this.#catalog.projects.find((item) => item.id === handoff.projectId);
-      this.#library.message(botId, "user", text, undefined, chatId);
+      this.#library.message(botId, "user", text, { chatId });
       this.#library.message(
         botId,
         "assistant",
         project
           ? "I can work on this in a separate copy of " + project.title + " with T3."
           : "I can ask T3 to work on this. Which project should I use?",
-        { title: handoff.title, message: handoff.message },
-        chatId,
+        { proposal: { title: handoff.title, message: handoff.message }, chatId },
       );
       this.#emit();
       return;
     }
-    if (!bot.model) throw new Problem("Pick a local model for this bot.");
+    if (command.brief && intent === "draft")
+      throw new Problem("Remove the private attachment before drafting a coding task.");
     const reply = { botId, text: "", cancel: new AbortController() };
-    this.#library.message(botId, "user", text, undefined, chatId);
     this.#replies.set(replyKey, reply);
     this.#emit();
     try {
+      const request = await this.#shell.ollama.connect();
+      const model = bot.model ?? defaultModel(await models(request));
+      if (!model) throw new Problem("Add a chat model in Ollama or choose one in Bot settings.");
+      if (reply.cancel.signal.aborted) return;
+      this.#library.message(botId, "user", text, { chatId, brief: command.brief });
+      this.#emit();
       let last = 0;
       const result = await chat(
-        bot,
+        { ...bot, model },
         this.#library.data.messages.filter(inChat(botId, chatId)),
         reply.cancel.signal,
         (part) => {
@@ -270,11 +291,14 @@ export class Messenger {
             last = Date.now();
           }
         },
-        await this.#shell.ollama.connect(),
+        request,
         intent === "draft" ? "draft" : "chat",
       );
       if (!reply.cancel.signal.aborted)
-        this.#library.message(botId, "assistant", result.text, result.proposal, chatId);
+        this.#library.message(botId, "assistant", result.text, {
+          proposal: result.proposal,
+          chatId,
+        });
     } catch (error) {
       if (!reply.cancel.signal.aborted) throw error;
     } finally {

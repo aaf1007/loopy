@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Brief } from "./brief.ts";
 import {
   Model,
   Task,
@@ -35,6 +36,8 @@ export type Chat = z.infer<typeof Chat>;
 const PrivateMessage = z.object({
   chatId: Id.optional(),
   proposal: Proposal.optional(),
+  brief: Brief.optional(),
+  memory: z.literal(true).optional(),
   id: Id,
   botId: Id,
   role: z.enum(["user", "assistant"]),
@@ -124,6 +127,7 @@ export const Command = z.discriminatedUnion("type", [
   Action("message", {
     ...ChatTarget,
     intent: z.enum(["chat", "draft", "private"]),
+    brief: Brief.optional(),
     text: z.string().trim().min(1).max(32000),
   }),
   Action("cancelReply", ChatTarget),
