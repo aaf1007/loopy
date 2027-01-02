@@ -1,19 +1,32 @@
 # Loopy Bots
 
-Loopy Bots is a standalone Mac messenger. Chat with a personal bot, then bring in T3 Code when you need coding work. T3 owns the project, checkout, coding session, approvals and transcript. You can quit Loopy and keep working in T3.
+Loopy Bots is a standalone Mac app for personal bots. Pick a bot, choose a model and send a message. Ask Scout to turn trip notes into an itinerary, or ask Clover to quiz you. For coding work, connect T3 Code and follow the same thread in both apps.
 
-## Start a conversation
+## Start with your subscription
 
-Pick **Loopy**, **Bolt**, **Scout** or **Clover** on a fresh profile, or use the plus beside the bot list to make your own. Open the bot’s name above the chat to switch conversations, start a new one, see saved replies or change its settings.
+Choose **Loopy**, **Bolt**, **Scout** or **Clover** on a fresh profile, or use the plus beside the bot list to make your own. Click the model below the message box. A new bot on the automatic local setting also offers **Use ChatGPT or Claude** in an empty conversation. Choose a provider, check its sign-in, pick a model and click **Use ChatGPT** or **Use Claude Code**. Each bot remembers its own choice. You can also change it under **Bot details** or **Settings**.
 
-Ordinary replies use an installed Ollama chat model. **Automatic on this Mac** picks a local model. To choose one, open **Bot settings → Find local models**, select a model and save. Loopy uses a running loopback service or starts the installed Ollama CLI on a private port while the app is open. Install a model in Ollama first if the list is empty. You can connect to T3 and launch tasks without Ollama.
+- **ChatGPT** uses your installed [Codex CLI](https://developers.openai.com/codex/cli/). Sign in with ChatGPT. The model list comes from Codex when available.
+- **Claude Code** uses the installed [Claude Code CLI](https://code.claude.com/docs/en/setup). Sign in with Claude. The provider decides whether the account can use the selected model. A sign-in can succeed even when a request is declined.
+- **Ollama** is the initial local option. **Find local models** lists models on this Mac. Loopy can use a running service on this Mac or start the installed Ollama CLI on a private port while the app is open. You can use either subscription or connect to T3 without installing Ollama.
 
-- Try “Remember that I prefer short bullet points.” The note is available in this bot’s other conversations. Review or remove it in **Bot settings → Private notes**.
-- Use **+ → Attach text file** for one UTF-8 `.txt`, `.md` or `.csv` up to 12,000 characters. Ask a question about it. Click the filename in chat to reread the source.
-- Hover over a local reply and choose **Save reply**. Open **Saved replies** from the bot’s name to find it and return to the conversation.
-- Use **+ → Just chat** to send the next message to the local model without a task suggestion or memory shortcut.
+If the agent is signed out, choose **Sign in through Codex** or **Sign in through Claude Code**. The agent opens its browser flow. If that fails, run `codex login` or `claude auth login` in Terminal and click **Check again**. If Loopy cannot find the agent, install it in a standard location such as `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. Update the agent if it rejects an option.
 
-The model uses the bot’s instructions, notes and recent messages from the current conversation. It cannot run commands, read your project or launch a T3 task. A T3 thread’s transcript stays separate.
+The installed agent handles credentials and uses its current account. Loopy checks the sign-in before each request. A subscription request can consume plan allowance or incur costs according to your provider settings. On failure, Loopy restores your draft if you haven’t started another one. Loopy never retries through a different provider or switches to an API key.
+
+## Chat, memory and files
+
+Open the bot’s name above the chat to switch conversations, start a new one or change settings. Open **Bot details** in the top right to see its model, memory, files, saved replies and linked T3 work.
+
+- Say “Remember that I prefer short walks.” This saves a note across this bot’s chats. Use **Memory → Edit** in bot details to change or remove it. Ollama uses saved notes locally. Turn on **Share this bot’s saved notes** to include them in subscription replies. Sharing starts off.
+- Use **+ → Attach text file** for one UTF-8 `.txt`, `.md` or `.csv` up to 12,000 characters. Click the filename in chat to reread the source. Loopy sends its text to the selected chat provider when you send the message.
+- Try “Make a Friday itinerary as a Markdown file called friday-plan.md.” Open the file card, select **Revise**, and describe your change. Versions with the same name live together within the original conversation and provider. Choose a version and **Save a copy** to write it to a location you select. A model may answer with plain text instead of returning a file.
+- Hover over an answer and choose **Save reply** to keep it in this bot’s **Saved replies**.
+- Use **+ → Just chat** to skip automatic task suggestions and the memory shortcut for the next message.
+
+A subscription receives the bot’s instructions, your message, and recent messages, attachments and generated files from this chat that used the same provider. Other chats and T3 transcripts stay separate. Switching providers requires confirmation before reusing an unsent draft. A failed message is excluded from later prompts. Changing logins within one provider does not split the chat history. Start a new conversation when changing accounts and check the note-sharing setting.
+
+Ordinary chat runs with tools disabled. The bot works from what you supply. You choose what to save and when to start coding work.
 
 ## Connect T3 Code
 
@@ -29,7 +42,7 @@ Ask “Fix the export bug in Cue and add a regression test.” For a direct requ
 
 Choose **Review task**. Check the project, title and full instructions before you start. Expand the **New worktree** row to check the model and checkout. **New worktree** keeps the work separate. **Project folder** shares the current checkout, including uncommitted edits. **Start in T3** launches a supervised thread and can incur provider charges.
 
-For help writing the instructions, choose **+ → Draft a T3 task**. The local model uses only the next message to make an editable proposal. You can also hover over a message and choose **Use message in a T3 task**. Check for anything private in the text, including any notes or file contents quoted in an answer.
+For help writing the instructions, choose **+ → Draft a T3 task**. Your bot’s selected chat model uses only the next message to make an editable proposal. You can also hover over a message and choose **Use message in a T3 task**. Check for anything private in the text, including any notes or file contents quoted in an answer.
 
 ## Follow the work
 
@@ -43,11 +56,11 @@ Press **⌘N** for a new conversation, **⇧⌘N** for a T3 task, **⌘K** to fi
 
 ## Local data
 
-Bot profiles, notes, messages, attached text, saved replies, link metadata and unconfirmed task requests live in the app’s Application Support folder. **The JSON file is unencrypted.** Loopy reads T3 transcripts into memory on demand and stores the T3 grant separately with system-backed encryption. It never opens T3’s database.
+Bot profiles, notes, messages, attached text, file versions, saved replies, link metadata and unconfirmed task requests live in the app’s Application Support folder. **The JSON file is unencrypted.** Loopy reads T3 transcripts into memory on demand and stores the T3 grant separately with system-backed encryption. It never opens T3’s database.
 
-Version 0.2 reads the 0.1 profile on first use and saves changes to `chats-v2.json`. The earlier `chats.json` stays intact. Both versions use the same T3 grant, so quit the old version before opening this one. Loopy Labs data is separate.
+Version 0.3 looks for `chats-v3.json` first. If missing, it reads `chats-v2.json` or the older `chats.json`. Changes go to `chats-v3.json`. Earlier profiles stay intact. Quit the old app before opening this version. Both use the same T3 grant. Loopy Labs data is separate.
 
-**Settings → Clear private chat** removes messages and saved replies from the current conversation. Bot notes and linked threads remain. Deleting a conversation moves linked work to the main chat. Deleting a bot also removes its notes and local links. **Apps → T3 Code → Disconnect** clears the local grant, links, records of unconfirmed requests and T3 model preferences. Work in T3 continues. It attempts to revoke the grant. If T3 is unreachable, revoke it from T3’s sharing settings.
+**Settings → Clear chat** removes messages, file versions and saved replies from the current conversation. Bot notes and linked threads remain. Deleting a conversation moves linked work to the main chat. Deleting a bot also removes its notes and local links. **Apps → T3 Code → Disconnect** clears the local grant, links, records of unconfirmed requests and T3 model preferences. Work in T3 continues. It attempts to revoke the grant. If T3 is unreachable, revoke it from T3’s sharing settings.
 
 ## Build independently
 
@@ -64,7 +77,7 @@ Run `npm run package:mac` to build for this Mac’s architecture under `release/
 
 ### Optional integration checks
 
-The offline checks use a temporary profile and a test keychain. The everyday chat check needs an installed Ollama chat model.
+The offline checks use temporary profiles, a test keychain and simulated subscription agents. They do not sign in or spend quota. The everyday chat check needs an installed Ollama chat model.
 
 ```sh
 npm run test:offline
