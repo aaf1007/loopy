@@ -11,6 +11,7 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "test:offline": "npm run build && node --test --test-concurrency=1 test/profile.e2e.ts test/conversations.e2e.ts test/panel.e2e.ts",
     "test:desktop": "npm run build && node -e \"if (!process.env.LOOPY_TEST_APP) require('electron')\" && node --test test/*.e2e.ts",
     "package:mac": "npm run build && node scripts/package-mac.ts",
     "test:local": "npm run build && node --test test/local-chat.ts",
