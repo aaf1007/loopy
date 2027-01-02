@@ -160,3 +160,29 @@ NodeTest.test(
     NodeAssert.throws(retry, /no longer/);
   },
 );
+
+NodeTest.test(
+  "background work marks only its source chat unread and does not replay after restart",
+  (t) => {
+    const file = fixture(t);
+    const library = new Library(file);
+    const chat = library.newChat("bolt");
+    const link = library.attach("bolt", host, "Cue", { ...task, threadId: "t" }, chat.id);
+    library.openChat("bolt");
+    NodeAssert.equal(library.deliver(link.id, "question 1", true)?.id, link.id);
+    NodeAssert.equal(library.link(link.id, host).delivery?.unread, true);
+    library.choose("loopy", null);
+    const restored = new Library(file);
+    NodeAssert.equal(restored.deliver(link.id, "question 1", true), undefined);
+    NodeAssert.equal(restored.data.selectedBot, "loopy");
+    restored.openChat("bolt");
+    NodeAssert.equal(restored.link(link.id, host).delivery?.unread, true);
+    restored.openChat("bolt", chat.id);
+    NodeAssert.equal(restored.link(link.id, host).delivery?.unread, false);
+    NodeAssert.equal(restored.deliver(link.id, "completed 1", true), undefined);
+    NodeAssert.equal(restored.deliver(link.id, "completed 2", false)?.id, link.id);
+    restored.markVisible();
+    NodeAssert.equal(restored.link(link.id, host).delivery?.unread, false);
+    NodeAssert.equal(new Library(file).deliver(link.id, "completed 2", true), undefined);
+  },
+);

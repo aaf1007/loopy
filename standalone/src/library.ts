@@ -7,7 +7,7 @@ import {
   type PendingLaunch,
   type PrivateMessage,
 } from "./domain.ts";
-import { inChat } from "./chats.ts";
+import { activeChat, inChat } from "./chats.ts";
 import { Problem } from "./problem.ts";
 import type { Target, Task } from "./t3/thread.ts";
 
@@ -90,7 +90,36 @@ export class Library {
     if (linkId && !this.data.links.some((link) => link.botId === botId && link.id === linkId)) {
       throw new Problem("This thread belongs to another bot.");
     }
-    this.commit({ selectedBot: botId, selectedLink: linkId });
+    this.commit({
+      selectedBot: botId,
+      selectedLink: linkId,
+      links: this.seen(botId, activeChat(this.data, botId)?.id),
+    });
+  }
+
+  private seen(botId: string, chatId?: string) {
+    const belongs = inChat(botId, chatId);
+    return this.data.links.map((link) =>
+      belongs(link) && link.delivery?.unread
+        ? { ...link, delivery: { ...link.delivery, unread: false } }
+        : link,
+    );
+  }
+
+  markVisible() {
+    const { selectedBot, links } = this.data;
+    const next = this.seen(selectedBot, activeChat(this.data, selectedBot)?.id);
+    if (next.some((item, i) => item !== links[i])) this.commit({ links: next });
+  }
+
+  deliver(id: string, key: string, visible: boolean) {
+    const { links, selectedBot } = this.data;
+    const link = links.find((item) => item.id === id);
+    if (!link || link.delivery?.key === key) return;
+    const here = inChat(selectedBot, activeChat(this.data, selectedBot)?.id)(link);
+    const delivery = { key, at: Date.now(), unread: !visible || !here };
+    this.commit({ links: links.map((item) => (item.id === id ? { ...link, delivery } : item)) });
+    if (delivery.unread) return link;
   }
 
   settings(theme: LocalData["theme"], notifications: boolean) {
@@ -144,7 +173,7 @@ export class Library {
     const chats = this.data.chats.map((item) =>
       item.botId === botId ? { ...item, selected: item.id === chatId } : item,
     );
-    this.commit({ chats, selectedBot: botId, selectedLink: null });
+    this.commit({ chats, selectedBot: botId, selectedLink: null, links: this.seen(botId, chatId) });
   }
 
   renameChat(botId: string, chatId: string, title: string) {
