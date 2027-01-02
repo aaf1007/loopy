@@ -70,13 +70,12 @@ type Environment = { environmentId: string };
 export class Library {
   readonly #file: string;
   data: LocalData;
-  constructor(file: string, previous?: string) {
+  constructor(file: string, ...previous: string[]) {
     this.#file = file;
-    const source = NodeFS.existsSync(file) ? file : previous;
-    this.data =
-      source && NodeFS.existsSync(source)
-        ? LocalData.parse(JSON.parse(NodeFS.readFileSync(source, "utf8")))
-        : structuredClone(initial);
+    const source = [file, ...previous].find((file) => NodeFS.existsSync(file));
+    this.data = source
+      ? LocalData.parse(JSON.parse(NodeFS.readFileSync(source, "utf8")))
+      : structuredClone(initial);
   }
 
   private commit(patch: Partial<LocalData>) {
@@ -228,7 +227,7 @@ export class Library {
     botId: string,
     role: PrivateMessage["role"],
     text: string,
-    details: Pick<PrivateMessage, "chatId" | "proposal" | "brief" | "memory"> = {},
+    details: Pick<PrivateMessage, "chatId" | "proposal" | "brief" | "memory" | "engine"> = {},
   ) {
     const { chatId } = details;
     this.checkChat(botId, chatId);

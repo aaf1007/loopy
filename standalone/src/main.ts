@@ -14,6 +14,9 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
+import { account } from "./accounts.ts";
+import { Engine } from "./engine.ts";
+import { reply } from "./subscription.ts";
 import { models } from "./assistant.ts";
 import { Ollama } from "./ollama.ts";
 import { Browse, Command, type Result } from "./domain.ts";
@@ -83,6 +86,7 @@ async function start() {
   const ollama = new Ollama(folder);
   app.once("before-quit", () => ollama.close());
   const library = new Library(
+    NodePath.join(folder, "chats-v3.json"),
     NodePath.join(folder, "chats-v2.json"),
     NodePath.join(folder, "chats.json"),
   );
@@ -114,6 +118,7 @@ async function start() {
   win.webContents.on("will-attach-webview", (event) => event.preventDefault());
   const service = new Messenger(library, {
     ollama,
+    subscription: reply,
     open: (url) => shell.openExternal(url),
     vault: secureVault(NodePath.join(folder, "t3.bin")),
     update: (snapshot) => {
@@ -153,6 +158,7 @@ async function start() {
   handle("loopy:snapshot", () => service.snapshot());
   handle("loopy:command", (input) => result(() => service.run(Command.parse(input))));
   handle("loopy:browse", (input) => result(() => service.browse(Browse.parse(input))));
+  handle("loopy:account", (input) => result(() => account(Engine.parse(input))));
   handle("loopy:models", () => result(async () => models(await ollama.connect())));
   handle("loopy:local-t3", () => result(localT3));
   win.on("hide", () => service.visible(false));

@@ -11,6 +11,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { engineNames } from "../engine.ts";
 import { readBrief, type Brief } from "../brief.ts";
 import { activeChat } from "../chats.ts";
 import type { Bot, Link, Snapshot } from "../domain.ts";
@@ -71,7 +72,15 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
         update(clear);
       } else {
         update(clear);
-        await run({ type: "message", botId: bot.id, chatId, text, brief, intent: mode ?? "chat" });
+        await run({
+          type: "message",
+          botId: bot.id,
+          chatId,
+          text,
+          brief,
+          subscription: bot.subscription,
+          intent: mode ?? "chat",
+        });
       }
     } catch (error) {
       if (!link) update(draft, true);
@@ -154,7 +163,8 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
           onClick={() => update({ brief: undefined })}
         >
           <Paperclip />
-          <span className="truncate">{brief.name}</span> · Local only <X />
+          <span className="truncate">{brief.name}</span> ·{" "}
+          {bot.subscription ? engineNames[bot.subscription.engine] : "Local only"} <X />
         </button>
       )}
       <div className="composer">

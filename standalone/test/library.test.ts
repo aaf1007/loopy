@@ -224,3 +224,26 @@ NodeTest.test("saved replies stay with the bot, preserve the source, and clear w
   restored.clear("loopy", chat.id);
   NodeAssert.deepEqual(new Library(file).data.messages, []);
 });
+
+NodeTest.test(
+  "0.3 imports the newest profile once and preserves existing local conversations",
+  (t) => {
+    const first = fixture(t),
+      second = first + ".v2",
+      current = first + ".v3";
+    const old = new Library(first);
+    old.message("loopy", "user", "First message");
+    const newer = new Library(second, first);
+    newer.message("loopy", "user", "Second message");
+    const snapshot = NodeFS.readFileSync(second, "utf8");
+    const library = new Library(current, second, first);
+    NodeAssert.equal(library.data.messages.length, 2);
+    NodeAssert.equal(library.bot("loopy").subscription, undefined);
+    library.saveBot({
+      ...library.bot("loopy"),
+      subscription: { engine: "claude", model: "haiku", shareNotes: false },
+    });
+    NodeAssert.equal(new Library(current, second, first).bot("loopy").subscription?.model, "haiku");
+    NodeAssert.equal(NodeFS.readFileSync(second, "utf8"), snapshot);
+  },
+);

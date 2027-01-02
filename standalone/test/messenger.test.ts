@@ -6,10 +6,17 @@ import * as NodeTest from "node:test";
 import { Library } from "../src/library.ts";
 import { Messenger } from "../src/messenger.ts";
 
-function setup(t: NodeTest.TestContext, respond?: (body: string) => Promise<Response>) {
+function setup(
+  t: NodeTest.TestContext,
+  respond?: (body: string) => Promise<Response>,
+  subscription: ConstructorParameters<typeof Messenger>[1]["subscription"] = async () => {
+    throw new Error("Unexpected subscription request");
+  },
+) {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bot-chats-"));
   const library = new Library(NodePath.join(root, "chats.json"));
   const service = new Messenger(library, {
+    subscription,
     ollama: {
       connect: async () => async (url, opts) => {
         if (String(url).endsWith("/tags")) {
@@ -137,4 +144,71 @@ NodeTest.test("an unfinished memory prompt never saves a placeholder", async (t)
   await NodeAssert.rejects(service.run({ ...chat, text: "Remember that" }), /remember/);
   NodeAssert.equal(library.bot("loopy").notes, "");
   NodeAssert.equal(library.data.messages.length, 0);
+});
+
+const subscription = { engine: "codex", model: "luna", shareNotes: false } as const;
+NodeTest.test(
+  "subscription requests stay within the current service, conversation and bot",
+  async (t) => {
+    const prompts: string[] = [];
+    const { library, service } = setup(t, undefined, async (choice, body) => {
+      prompts.push(body);
+      return "Reply from " + choice.engine;
+    });
+    const bot = library.bot("loopy");
+    library.message(bot.id, "user", "LOCAL", { brief: { name: "secret.md", text: "SECRET" } });
+    library.message("bolt", "user", "BOLT", { engine: "codex" });
+    library.message(bot.id, "user", "OTHER CHANNEL", { engine: "claude" });
+    library.saveBot({ ...bot, subscription });
+    await service.run({ ...chat, subscription, text: "Remember that I prefer Fridays." });
+    await service.run({
+      ...chat,
+      subscription,
+      text: "Make a plan",
+      brief: { name: "notes.txt", text: "Waterfront" },
+    });
+    await service.run({ ...chat, subscription, text: "Shorten it." });
+    NodeAssert.equal(prompts.length, 2);
+    NodeAssert.match(prompts[1]!, /Waterfront.*Reply from codex.*Shorten/);
+    NodeAssert.doesNotMatch(prompts.join(" "), /LOCAL|SECRET|OTHER CHANNEL|BOLT|Fridays/);
+    const shared = { ...subscription, shareNotes: true };
+    library.saveBot({ ...library.bot(bot.id), subscription: shared });
+    const chatId = library.newChat(bot.id).id;
+    await service.run({ ...chat, chatId, subscription: shared, text: "Which day?" });
+    NodeAssert.match(prompts[2]!, /Fridays/);
+    NodeAssert.doesNotMatch(prompts[2]!, /Waterfront/);
+    NodeAssert.deepEqual(library.data.links, []);
+  },
+);
+
+NodeTest.test(
+  "a changed destination cannot receive a stale draft and a failed subscription never falls back",
+  async (t) => {
+    const { library, service } = setup(t, undefined, async () => {
+      throw new Error("Plan unavailable");
+    });
+    library.saveBot({ ...library.bot("loopy"), subscription });
+    await NodeAssert.rejects(service.run({ ...chat, text: "Private" }), /destination/);
+    NodeAssert.equal(library.data.messages.length, 0);
+    const send = { ...chat, subscription, text: "Try Friday" };
+    await NodeAssert.rejects(service.run(send), /Plan unavailable/);
+    await NodeAssert.rejects(service.run(send), /Plan unavailable/);
+    NodeAssert.deepEqual(
+      library.data.messages.map((m) => m.role),
+      ["user"],
+    );
+  },
+);
+
+NodeTest.test("subscription T3 drafts use one message and only create a proposal", async (t) => {
+  const { library, service } = setup(t, undefined, async (_, body) => {
+    NodeAssert.match(body, /Check export/);
+    NodeAssert.doesNotMatch(body, /PRIVATE/);
+    return JSON.stringify({ title: "Export", message: "Check export in a test." });
+  });
+  library.message("loopy", "user", "PRIVATE", { engine: "codex" });
+  library.saveBot({ ...library.bot("loopy"), subscription, notes: "PRIVATE" });
+  await service.run({ ...chat, subscription, intent: "draft", text: "Check export" });
+  NodeAssert.equal(library.data.messages.at(-1)?.proposal?.title, "Export");
+  NodeAssert.equal(library.data.pending.length, 0);
 });

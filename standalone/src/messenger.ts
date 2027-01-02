@@ -1,4 +1,5 @@
-import { chat } from "./assistant.ts";
+import type { reply as subscriptionReply } from "./subscription.ts";
+import { chat, finish, prompt } from "./assistant.ts";
 import { suggestHandoff } from "./handoff.ts";
 import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
@@ -10,6 +11,7 @@ import { Watch } from "./watch.ts";
 
 interface Shell {
   ollama: { connect(): Promise<typeof fetch> };
+  subscription: typeof subscriptionReply;
   open: (url: string) => Promise<void>;
   update: (state: Update) => void;
   notify: (state: string, link: Link) => void;
@@ -237,6 +239,16 @@ export class Messenger {
     const { botId, chatId, text, intent } = command;
     const replyKey = chatId ?? botId;
     const bot = this.#library.bot(botId);
+    const { subscription } = bot;
+    const engine = subscription?.engine;
+    if (
+      engine !== command.subscription?.engine ||
+      subscription?.model !== command.subscription?.model ||
+      subscription?.shareNotes !== command.subscription?.shareNotes
+    )
+      throw new Problem(
+        "The bot’s model settings changed. Check the destination before sending again.",
+      );
     if (this.#replies.has(replyKey)) throw new Problem("This bot is already replying.");
     this.#library.checkChat(botId, chatId);
     const automatic = intent === "chat" && !command.brief;
@@ -250,7 +262,11 @@ export class Messenger {
     if (note) {
       this.#library.remember(botId, note);
       this.#library.message(botId, "user", text, { chatId });
-      this.#library.message(botId, "assistant", "I’ll remember that across our conversations.", {
+      const saved =
+        subscription && !subscription.shareNotes
+          ? "I saved this note on your Mac. To use it in replies, turn on sharing for bot notes in the model picker."
+          : "I’ll remember that across our conversations.";
+      this.#library.message(botId, "assistant", saved, {
         chatId,
         memory: true,
       });
@@ -278,43 +294,52 @@ export class Messenger {
     this.#replies.set(replyKey, reply);
     this.#emit();
     try {
-      const request = await this.#shell.ollama.connect();
+      const request = subscription ? undefined : await this.#shell.ollama.connect();
       if (reply.cancel.signal.aborted) return;
       const belongs = inChat(botId, chatId);
       const lastMessage = this.#library.data.messages.findLast(belongs);
       const retry =
         lastMessage?.role === "user" &&
+        lastMessage.engine === engine &&
         lastMessage.text === text &&
         lastMessage.brief?.name === command.brief?.name &&
         lastMessage.brief?.text === command.brief?.text;
       if (!retry) {
-        this.#library.message(botId, "user", text, { chatId, brief: command.brief });
+        this.#library.message(botId, "user", text, { chatId, brief: command.brief, engine });
         this.#emit();
       }
       let last = 0;
-      const result = await chat(
-        bot,
-        this.#library.data.messages.filter(belongs),
-        reply.cancel.signal,
-        (part) => {
-          reply.text = part;
-          const { selectedBot } = this.#library.data;
-          if (
-            this.#visible &&
-            !this.#closed &&
-            activeChat(this.#library.data, botId)?.id === chatId &&
-            selectedBot === botId &&
-            Date.now() - last > 75
-          ) {
-            this.#shell.update({ replyKey, reply: part });
-            last = Date.now();
-          }
-        },
-        request,
-        intent === "draft" ? "draft" : "chat",
-      );
+      const history = this.#library.data.messages.filter(belongs);
+      const mode = intent === "draft" ? "draft" : "chat";
+      const stream = (part: string) => {
+        if (mode === "draft" || reply.cancel.signal.aborted) return;
+        reply.text = part;
+        const { selectedBot } = this.#library.data;
+        if (
+          this.#visible &&
+          !this.#closed &&
+          activeChat(this.#library.data, botId)?.id === chatId &&
+          selectedBot === botId &&
+          Date.now() - last > 75
+        ) {
+          this.#shell.update({ replyKey, reply: part });
+          last = Date.now();
+        }
+      };
+      const result = subscription
+        ? finish(
+            await this.#shell.subscription(
+              subscription,
+              prompt(bot, history, mode),
+              reply.cancel.signal,
+              stream,
+            ),
+            mode,
+          )
+        : await chat(bot, history, reply.cancel.signal, stream, request, mode);
       if (!reply.cancel.signal.aborted)
         this.#library.message(botId, "assistant", result.text, {
+          engine,
           proposal: result.proposal,
           chatId,
         });
@@ -363,6 +388,8 @@ export class Messenger {
         library.settings(command.theme, command.notifications);
         break;
       case "saveBot":
+        if ([...this.#replies.values()].some((reply) => reply.botId === command.bot.id))
+          throw new Problem("Wait for this bot’s reply or stop it before changing its settings.");
         library.saveBot(command.bot);
         if (previous && !library.data.selectedLink) void this.#watches.get(previous)?.focus(false);
         break;

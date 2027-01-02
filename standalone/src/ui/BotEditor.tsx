@@ -56,6 +56,7 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
         instructions,
         notes,
         model: model || null,
+        subscription: bot?.subscription,
         codingModel,
       });
     } catch (failure) {

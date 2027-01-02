@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Engine, Subscription, type Account } from "./engine.ts";
 import { Brief } from "./brief.ts";
 import {
   Model,
@@ -21,6 +22,7 @@ export const Bot = z.object({
   instructions: z.string().max(3000),
   notes: z.string().max(6000),
   model: Id.nullable(),
+  subscription: Subscription.optional(),
   codingModel: Model.extend({ environmentId: Id }).optional(),
 });
 export type Bot = z.infer<typeof Bot>;
@@ -35,6 +37,7 @@ const Chat = z.object({
 export type Chat = z.infer<typeof Chat>;
 const PrivateMessage = z.object({
   chatId: Id.optional(),
+  engine: Engine.optional(),
   proposal: Proposal.optional(),
   brief: Brief.optional(),
   memory: z.literal(true).optional(),
@@ -133,6 +136,7 @@ export const Command = z.discriminatedUnion("type", [
   Action("settings", { theme: Theme, notifications: z.boolean() }),
   Action("message", {
     ...ChatTarget,
+    subscription: Subscription.optional(),
     intent: z.enum(["chat", "draft", "private"]),
     brief: Brief.optional(),
     text: z.string().trim().min(1).max(32000),
@@ -174,5 +178,6 @@ export interface Desktop {
   run(command: Command): Promise<Result<void>>;
   browse(input: Browse): Promise<Result<BrowseResult>>;
   models(): Promise<Result<string[]>>;
+  account(engine: Engine): Promise<Result<Account>>;
   localT3(): Promise<Result<string>>;
 }

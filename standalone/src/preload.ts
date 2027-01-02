@@ -10,6 +10,7 @@ const bridge: Desktop = {
   },
   run: (command) => ipcRenderer.invoke("loopy:command", command),
   browse: (input) => ipcRenderer.invoke("loopy:browse", input),
+  account: (engine) => ipcRenderer.invoke("loopy:account", engine),
   models: () => ipcRenderer.invoke("loopy:models"),
   localT3: () => ipcRenderer.invoke("loopy:local-t3"),
 };

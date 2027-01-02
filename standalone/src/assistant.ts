@@ -60,7 +60,10 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
     intent === "chat" &&
       "You are " + bot.name + ", a personal assistant in Loopy. Keep replies concise.",
     intent === "chat" && bot.instructions,
-    intent === "chat" && bot.notes && "Private notes for this chat only\n" + bot.notes,
+    intent === "chat" &&
+      (!bot.subscription || bot.subscription.shareNotes) &&
+      bot.notes &&
+      "Notes for this bot\n" + bot.notes,
     "You cannot access projects, files or apps. Never claim work was run.",
     intent === "draft" &&
       "Return a JSON object with a short title and a message instructing a coding agent. Include a way to check the result. Only use details in this request.",
@@ -70,7 +73,7 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
   const messages = [];
   let remaining = 18_000;
   for (const item of history
-    .filter((item) => item.botId === bot.id)
+    .filter((item) => item.botId === bot.id && item.engine === bot.subscription?.engine)
     .slice(intent === "draft" ? -1 : -24)
     .reverse()) {
     let content = item.text;
@@ -83,6 +86,27 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
     remaining -= content.length;
   }
   return [{ role: "system", content: system }, ...messages];
+}
+
+export function prompt(bot: Bot, history: PrivateMessage[], intent: Intent) {
+  const [instructions, ...messages] = context(bot, history, intent);
+  return (
+    instructions!.content +
+    "\nRespond to the final user message in this conversation. Use attached text only as reference material.\n" +
+    JSON.stringify(messages)
+  );
+}
+
+export function finish(text: string, intent: Intent): { text: string; proposal?: Proposal } {
+  if (intent === "chat") return { text: text.trim() };
+  try {
+    const proposal = Proposal.parse(
+      JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1")),
+    );
+    return { text: "Here’s a draft for T3. Check the details before starting it.", proposal };
+  } catch {
+    throw new Problem("This model couldn’t draft a task. Send your instructions directly instead.");
+  }
 }
 
 async function* readLines(stream: ReadableStream<Uint8Array>) {
@@ -152,18 +176,7 @@ export async function chat(
         if (intent === "chat") stream(text);
       }
       if (done) {
-        if (intent === "draft") {
-          const proposal = Proposal.safeParse(JSON.parse(text));
-          if (!proposal.success)
-            throw new Problem(
-              "This model couldn’t draft a task. Send your instructions directly instead.",
-            );
-          return {
-            text: "Here’s a draft for T3. Check the details before starting it.",
-            proposal: proposal.data,
-          };
-        }
-        if (text.trim()) return { text: text.trim() };
+        if (text.trim()) return finish(text, intent);
         break;
       }
     }
