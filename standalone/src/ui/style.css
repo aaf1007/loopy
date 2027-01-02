@@ -20,12 +20,12 @@ body {
 }
 .app {
   color-scheme: dark;
-  --bg: light-dark(#fbfbfb, #121212);
-  --sidebar: light-dark(#f0f0f0, #0b0b0b);
+  --bg: light-dark(#fafafb, #151517);
+  --sidebar: light-dark(#f1f1f3, #101012);
   --text: light-dark(#212121, #f2f2f2);
   --muted: light-dark(#656568, #a3a3a7);
   --panel: light-dark(#fff, #1c1c1c);
-  --raised: light-dark(#e8e8ea, #232323);
+  --raised: light-dark(#eaeaec, #252528);
   --hover: light-dark(#dddde0, #2d2d2d);
   --line: light-dark(#d7d7da, #383838);
   --outgoing: light-dark(#dceafb, #3a3a3c);
@@ -457,6 +457,42 @@ nav section ~ .no-results {
 /* Conversation */
 main {
   position: relative;
+  --outgoing: #6256c8;
+}
+main[data-face="Bolt"] {
+  --outgoing: #a24e19;
+}
+main[data-face="Scout"] {
+  --outgoing: #216ab7;
+}
+main[data-face="Clover"] {
+  --outgoing: #0d7959;
+}
+main[data-face="Pip"] {
+  --outgoing: #8a48b8;
+}
+main[data-face="Echo"] {
+  --outgoing: #08788a;
+}
+main[data-face="Comet"] {
+  --outgoing: #bc4054;
+}
+main[data-face="Nova"] {
+  --outgoing: #966314;
+}
+main .mine .bubble {
+  color: white;
+}
+main .flow {
+  font-size: 15px;
+  gap: 15px;
+}
+main .bubble {
+  padding: 10px 15px;
+  max-width: min(80%, 670px);
+}
+main .composer {
+  font-size: 15px;
 }
 .titlebar {
   padding: 0 16px;
@@ -500,7 +536,7 @@ main {
   color: var(--muted);
 }
 .page-width {
-  width: min(100% - 40px, 870px);
+  width: min(100% - 46px, 800px);
   margin-inline: auto;
 }
 .timeline-wrap {
@@ -523,45 +559,35 @@ main {
 .flow > * {
   flex-shrink: 0;
 }
-.centered,
-.waiting {
-  align-items: center;
-  justify-content: center;
-}
-.welcome,
 .waiting {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  text-align: center;
   align-items: center;
+  text-align: center;
   max-width: 390px;
-}
-.welcome {
-  padding-bottom: 25px;
-}
-.waiting {
   margin: auto;
 }
-.welcome h1 {
-  font-weight: 570;
-  font-size: 25px;
-  line-height: 1.2;
-  letter-spacing: -0.8px;
-  overflow-wrap: anywhere;
-  margin-top: 7px;
-}
-.welcome p {
-  color: var(--muted);
-  max-width: 290px;
-  text-wrap: balance;
-}
-.welcome-actions {
-  margin-top: 10px;
+.suggestions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.suggestions button {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 12px;
+  background: var(--raised);
+  border-radius: 20px;
+}
+.suggestions button:hover {
+  background: var(--hover);
+}
+.suggestions button svg {
+  width: 14px;
+  height: 14px;
 }
 .center-note {
   font-size: 12px;
@@ -570,11 +596,7 @@ main {
   gap: 5px;
   align-items: center;
   justify-content: center;
-  margin: 8px 0;
-}
-.center-note svg {
-  width: 12px;
-  height: 12px;
+  margin: 6px 0 9px;
 }
 .row {
   display: flex;
@@ -810,7 +832,7 @@ main {
 }
 /* Message input */
 .composer-area {
-  padding: 6px 0 7px;
+  padding: 7px 0 15px;
 }
 .composer {
   display: flex;
@@ -822,7 +844,7 @@ main {
   background: var(--raised);
 }
 .composer:focus-within {
-  border-color: color-mix(in srgb, var(--muted) 58%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 49%, var(--line));
 }
 .composer textarea {
   line-height: 20px;
@@ -1235,7 +1257,12 @@ details input {
   .bot-faces {
     grid-template-columns: repeat(4, 1fr);
   }
-  .welcome-actions {
-    flex-direction: column;
+  main .flow {
+    font-size: 14px;
+    gap: 11px;
+  }
+  main .bubble {
+    padding: 9px 12px;
+    max-width: 85%;
   }
 }

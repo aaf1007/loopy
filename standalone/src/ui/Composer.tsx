@@ -164,6 +164,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
             }}
           >
             <input
+              id="chat-file"
               ref={file}
               hidden
               type="file"
@@ -213,6 +214,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
           </div>
         )}
         <textarea
+          id={link ? undefined : "chat-input"}
           ref={input}
           aria-label={label}
           value={text}

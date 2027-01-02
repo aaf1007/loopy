@@ -10,9 +10,7 @@ import {
   Copy,
   FilePenLine,
   Paperclip,
-  Link2,
   LockKeyhole,
-  MessageCircle,
   RefreshCw,
 } from "lucide-react";
 import type {
@@ -26,7 +24,6 @@ import type {
 } from "../domain.ts";
 import { activeChat, inChat } from "../chats.ts";
 import { isWorking, threadState } from "../t3/thread.ts";
-import { Avatar } from "./Avatar.tsx";
 import { Question } from "./Question.tsx";
 import { clock, errorMessage, IconButton, run } from "./shared.tsx";
 
@@ -241,45 +238,35 @@ function PendingCard({
   );
 }
 
-function Welcome({
-  bot,
-  connected,
-  actions,
-}: {
-  bot: Bot;
-  connected: boolean;
-  actions: ChatActions;
-}) {
+const starters: Record<string, [string, string]> = {
+  loopy: ["Plan my day", "Help me plan my day. I need to "],
+  bolt: ["Fix a bug", "Fix the bug where "],
+  scout: ["Plan a trip", "Help me plan a day in "],
+  clover: ["Quiz me", "Quiz me on "],
+};
+
+function Welcome({ bot, start }: { bot: Bot; start?: (text: string) => void }) {
+  const [label, text] = starters[bot.id] ?? ["Brainstorm", "Give me three ideas for "];
   return (
     <div className="welcome">
-      <Avatar face={bot.avatar} size={64} />
-      <h1>{bot.id === "loopy" ? "Hi, I’m " + bot.name + "." : "Work with " + bot.name}</h1>
-      <p>
-        {bot.model
-          ? "Chat privately on this Mac or hand a coding task to T3."
-          : connected
-            ? "Give me a coding task or pick up a thread from T3."
-            : "Start a coding task in T3 or chat with a model on this Mac."}
-      </p>
-      <div className="welcome-actions">
-        <button className="primary" onClick={connected ? () => actions.task() : actions.connect}>
-          <CodeXml />
-          {connected ? "New T3 task" : "Connect T3"}
-        </button>
-        {bot.model || connected ? (
-          <button className="secondary" onClick={connected ? actions.attach : actions.profile}>
-            {connected ? <Link2 /> : <MessageCircle />}
-            {connected ? "Link a thread" : "Bot settings"}
+      <Bubble mine={false} text={"Hi, I’m " + bot.name + ". What can I help you with today?"} />
+      {start && (
+        <div className="suggestions">
+          <button onClick={() => start(text)}>{label}</button>
+          <button onClick={() => start("Remember that ")}>Remember something</button>
+          <button onClick={() => document.getElementById("chat-file")?.click()}>
+            <Paperclip />
+            Attach a file
           </button>
-        ) : (
-          <button className="secondary" onClick={actions.profile}>
-            <MessageCircle />
-            Set up private chat
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function dateLabel(timestamp: number) {
+  const date = new Date(timestamp);
+  return (date.toDateString() === new Date().toDateString() ? "Today, " : "") + clock(timestamp);
 }
 
 function LocalMessage({ message, actions }: { message: PrivateMessage; actions: ChatActions }) {
@@ -455,15 +442,18 @@ function ThreadChat({
 export function Conversation({
   bot,
   link,
+  start,
   state,
   actions,
 }: {
   bot: Bot;
   link?: Link;
+  start?: (text: string) => void;
   state: Snapshot;
   actions: ChatActions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const [openedAt] = useState(Date.now);
   const bottom = useRef(true);
   const [jump, setJump] = useState(false);
   const feed = link && state.feeds[link.id];
@@ -503,27 +493,14 @@ export function Conversation({
           setJump(!bottom.current);
         }}
       >
-        <div className={"page-width flow" + (empty ? " centered" : "")}>
+        <div className="page-width flow">
+          {!link && <p className="center-note">{dateLabel(events[0]?.createdAt ?? openedAt)}</p>}
           {link ? (
             <ThreadChat link={link} feed={feed} state={state} actions={actions} />
           ) : empty ? (
-            <Welcome bot={bot} actions={actions} connected={state.host.state === "connected"} />
+            <Welcome bot={bot} start={start} />
           ) : (
             <>
-              <p className="center-note">
-                {messages.length ? (
-                  <>
-                    <LockKeyhole />
-                    Private chat
-                  </>
-                ) : (
-                  <>
-                    <CodeXml />
-                    T3 tasks
-                  </>
-                )}{" "}
-                {events[0] && "· " + clock(events[0].createdAt)}
-              </p>
               {events.map((item) =>
                 "role" in item ? (
                   <LocalMessage key={item.id} message={item} actions={actions} />
