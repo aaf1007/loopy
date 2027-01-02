@@ -968,6 +968,7 @@ main .composer {
 
 /* Dialogs */
 dialog {
+  overflow-x: clip;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -1112,6 +1113,37 @@ dialog h2 {
   font:
     12px/1.5 ui-monospace,
     monospace;
+}
+.task-options > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  font-size: 13px;
+  border-radius: 11px;
+  background: var(--raised);
+  color: var(--text);
+}
+.task-options > summary:hover {
+  background: var(--hover);
+}
+.task-options > summary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.task-options > summary svg:last-child {
+  margin-left: auto;
+}
+.task-options[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.task-options > div {
+  margin: 10px 1px;
+  gap: 12px;
+}
+.task-options .coding-model {
+  margin-top: 4px;
 }
 .segments {
   display: flex;

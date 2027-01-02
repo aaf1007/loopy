@@ -54,9 +54,11 @@ NodeTest.test(
           await page.getByLabel("Title", { exact: true }).fill("Check captions");
           const edited = review + "\nRun the focused export tests before reporting back.";
           await page.getByLabel("Instructions").fill(edited);
+          await page.getByLabel("Model and workspace").click();
           await page
             .getByLabel("Coding model")
             .selectOption(JSON.stringify({ instanceId: "devReplay", model: "multi-turn" }));
+          await page.getByLabel("Model and workspace").click();
           await proof(page, "review");
           await button("Start in T3").click();
           await page.locator(".task-update .status.done").waitFor();

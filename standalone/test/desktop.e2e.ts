@@ -40,6 +40,7 @@ async function launch(page: Page, title: string, model: string, instructions: st
   await page.getByLabel("T3 project").selectOption({ label: "Cue" });
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Instructions").fill(instructions);
+  await page.getByLabel("Model and workspace").click();
   const option = JSON.stringify({ instanceId: "devReplay", model });
   if (model === "multi-turn")
     NodeAssert.equal(await page.getByLabel("Coding model").inputValue(), option);
@@ -197,13 +198,18 @@ NodeTest.test(
           await page.getByRole("heading", { name: "What T3 will see" }).waitFor();
           NodeAssert.equal(await page.getByLabel("Instructions").inputValue(), request);
           NodeAssert.equal(await page.locator("#project option:checked").innerText(), "Cue");
+          await page.getByLabel("Title", { exact: true }).press("Enter");
+          await page.getByRole("heading", { name: "What T3 will see" }).waitFor();
           await button(page, "Cancel").click();
           NodeAssert.deepEqual(await threadIds(), before);
           await button(page, "Review task").click();
           await page.getByLabel("Title", { exact: true }).fill("Choose a direction");
+          await page.getByLabel("Model and workspace").click();
           await page
             .getByLabel("Coding model")
             .selectOption(JSON.stringify({ instanceId: "devReplay", model: "question" }));
+          await page.getByLabel("Model and workspace").click();
+          await proof(page, "confirm-request");
           await button(page, "Start in T3").click();
           await page.getByRole("dialog").waitFor({ state: "hidden" });
           await button(page, "T3 threads").click();
