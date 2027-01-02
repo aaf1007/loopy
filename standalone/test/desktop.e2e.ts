@@ -114,7 +114,11 @@ NodeTest.test(
           await page.locator(".bot-row .unread").waitFor({ timeout: 23000 });
           NodeAssert.equal(await botInput.inputValue(), "Private other draft");
           NodeAssert.equal(await card.count(), 0);
-          await page.locator(".bot-row", { hasText: "Bolt" }).click();
+          const update = page.locator(".update-notice");
+          await update.getByText(/second fixture turn complete/).waitFor();
+          await proof(page, "other-chat");
+          await update.getByText(/second fixture turn complete/).click();
+          await update.waitFor({ state: "hidden" });
           await page.locator(".identity span").waitFor({ state: "detached" });
           NodeAssert.equal(await botInput.inputValue(), draft);
           await card.getByText("second fixture turn complete").waitFor({ timeout: 18000 });

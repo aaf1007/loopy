@@ -111,14 +111,14 @@ export class Library {
     this.commit({
       selectedBot: botId,
       selectedLink: linkId,
-      links: this.seen(botId, activeChat(this.data, botId)?.id),
+      links: this.seen(botId, activeChat(this.data, botId)?.id, linkId),
     });
   }
 
-  private seen(botId: string, chatId?: string) {
+  private seen(botId: string, chatId?: string, linkId?: string | null) {
     const belongs = inChat(botId, chatId);
     return this.data.links.map((link) =>
-      belongs(link) && link.delivery?.unread
+      (belongs(link) || link.id === linkId) && link.delivery?.unread
         ? { ...link, delivery: { ...link.delivery, unread: false } }
         : link,
     );
@@ -126,7 +126,11 @@ export class Library {
 
   markVisible() {
     const { selectedBot, links } = this.data;
-    const next = this.seen(selectedBot, activeChat(this.data, selectedBot)?.id);
+    const next = this.seen(
+      selectedBot,
+      activeChat(this.data, selectedBot)?.id,
+      this.data.selectedLink,
+    );
     if (next.some((item, i) => item !== links[i])) this.commit({ links: next });
   }
 
@@ -134,7 +138,9 @@ export class Library {
     const { links, selectedBot } = this.data;
     const link = links.find((item) => item.id === id);
     if (!link || link.delivery?.key === key) return;
-    const here = inChat(selectedBot, activeChat(this.data, selectedBot)?.id)(link);
+    const here =
+      this.data.selectedLink === id ||
+      inChat(selectedBot, activeChat(this.data, selectedBot)?.id)(link);
     const delivery = { key, at: Date.now(), unread: !visible || !here };
     this.commit({ links: links.map((item) => (item.id === id ? { ...link, delivery } : item)) });
     if (delivery.unread) return link;

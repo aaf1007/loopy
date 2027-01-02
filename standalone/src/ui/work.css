@@ -179,3 +179,29 @@ button.work-toggle {
     flex-basis: 92px;
   }
 }
+.update-notice {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  max-width: min(500px, 100% - 44px);
+  gap: 3px;
+  border-radius: 20px;
+  background: var(--raised);
+  margin: 0 0 8px;
+}
+.update-notice button:first-child {
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  font-size: 13px;
+  border-radius: 20px;
+}
+.update-notice b {
+  font-weight: 550;
+}
+.update-notice button svg:not(.bot-avatar) {
+  width: 14px;
+  height: 14px;
+}
+.update-notice button:hover {
+  background: var(--hover);
+}

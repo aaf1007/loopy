@@ -5,6 +5,7 @@ import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { activeChat, inChat } from "../chats.ts";
+import { Avatar } from "./Avatar.tsx";
 import { BotEditor } from "./BotEditor.tsx";
 import { Connection } from "./Connection.tsx";
 import { Composer, type Draft } from "./Composer.tsx";
@@ -37,6 +38,34 @@ function watchWidth(query: string) {
 }
 const useSmallWindow = watchWidth("(max-width: 740px)");
 const useOverlay = watchWidth("(max-width: 960px)");
+
+function UpdateNotice({ state, actions }: { state: Snapshot; actions: ChatActions }) {
+  const [dismissed, setDismissed] = useState<string>();
+  const link = state.local.links
+    .filter((item) => item.delivery?.unread)
+    .sort((a, b) => b.delivery!.at - a.delivery!.at)[0];
+  if (!link?.delivery) return null;
+  const key = link.id + link.delivery.key;
+  const bot = state.local.bots.find((item) => item.id === link.botId);
+  if (!bot || dismissed === key) return null;
+  const feed = state.feeds[link.id];
+  const title = feed?.thread?.title ?? link.title;
+  const label = feed?.question?.questions[0]?.question || feed?.preview || title;
+  return (
+    <div className="update-notice" role="status">
+      <button onClick={() => actions.openChat(link.botId, link.chatId)}>
+        <Avatar face={bot.avatar} size={19} />
+        <span className="truncate">
+          <b>{bot.name}</b> · {label}
+        </span>
+        <ChevronRight />
+      </button>
+      <IconButton title="Dismiss update" onClick={() => setDismissed(key)}>
+        <X />
+      </IconButton>
+    </div>
+  );
+}
 
 function App({ state }: { state: Snapshot }) {
   const { host, local } = state;
@@ -414,7 +443,7 @@ function App({ state }: { state: Snapshot }) {
               onClick={() => (showPanel ? closePanel() : setPanel(bot.id))}
             >
               <Monitor />
-              T3{signal && <i className="signal" />}
+              T3{signal && <i className={"signal " + signal} />}
             </button>
           </div>
         </header>
@@ -429,6 +458,7 @@ function App({ state }: { state: Snapshot }) {
             </IconButton>
           </div>
         )}
+        <UpdateNotice state={state} actions={actions} />
         <Conversation
           key={key}
           bot={bot}

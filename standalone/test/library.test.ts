@@ -186,3 +186,21 @@ NodeTest.test(
     NodeAssert.equal(new Library(file).deliver(link.id, "completed 2", true), undefined);
   },
 );
+
+NodeTest.test("reading a different chat’s T3 thread marks only that thread seen", (t) => {
+  const store = new Library(fixture(t));
+  const chat = store.newChat("loopy");
+  const one = store.attach("loopy", host, "Cue", { ...task, threadId: "one" }, chat.id);
+  const two = store.attach("loopy", host, "Cue", { ...task, threadId: "two" }, chat.id);
+  store.openChat("loopy");
+  store.deliver(one.id, "reply", true);
+  store.deliver(two.id, "question", true);
+  store.choose("loopy", one.id);
+  NodeAssert.equal(store.link(one.id, host).delivery?.unread, false);
+  NodeAssert.equal(store.link(two.id, host).delivery?.unread, true);
+  NodeAssert.equal(store.deliver(one.id, "new reply", true), undefined);
+  NodeAssert.ok(store.deliver(one.id, "while hidden", false));
+  store.markVisible();
+  NodeAssert.equal(store.link(one.id, host).delivery?.unread, false);
+  NodeAssert.equal(store.link(two.id, host).delivery?.unread, true);
+});
