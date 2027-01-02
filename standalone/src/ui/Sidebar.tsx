@@ -1,10 +1,45 @@
 import { useState } from "react";
-import { CodeXml, Link2, MessageCircle, Plus, Search, Settings2, X } from "lucide-react";
-import type { Snapshot } from "../domain.ts";
-import { isWorking, threadState } from "../t3/thread.ts";
+import { LayoutGrid, MessageCircle, Monitor, Plus, Search, Settings2, X } from "lucide-react";
+import type { Bot, Link, Snapshot } from "../domain.ts";
+import { activeChat } from "../chats.ts";
+import { threadState } from "../t3/thread.ts";
 import { Avatar } from "./Avatar.tsx";
-import { IconButton } from "./shared.tsx";
+import { clock, IconButton } from "./shared.tsx";
 import type { ChatActions } from "./Conversation.tsx";
+import { workSignal } from "./WorkPanel.tsx";
+
+const roles: Record<string, string> = {
+  loopy: "My everyday assistant",
+  bolt: "Coding and reviews",
+  scout: "Plans trips and outings",
+  clover: "Helps me study",
+};
+
+function lastActivity(bot: Bot, links: Link[], state: Snapshot) {
+  const { local, feeds } = state;
+  const last = local.messages.findLast((message) => message.botId === bot.id);
+  const signal = workSignal(links, feeds);
+  const question = links.find((link) => feeds[link.id]?.thread?.pendingRequestCount);
+  const unread = links.find((link) => link.delivery?.unread);
+  const target = question ?? unread;
+  const latest = target ?? links[0];
+  const time = latest?.delivery?.at ?? latest?.createdAt ?? 0;
+  const chatId = activeChat(local, bot.id)?.id;
+  if (state.replies[chatId ?? bot.id] !== undefined)
+    return { text: "Replying…", signal, target, time: last?.createdAt };
+  if (latest && (question || unread || time > (last?.createdAt ?? 0))) {
+    const feed = feeds[latest.id];
+    const detail = feed?.question?.questions[0]?.question;
+    const text = detail || (!question && feed?.preview) || feed?.thread?.title || latest.title;
+    return { text, signal, target, time };
+  }
+  return {
+    text: last?.text || roles[bot.id] || "New conversation",
+    signal,
+    target,
+    time: last?.createdAt,
+  };
+}
 
 export function Sidebar({
   state,
@@ -12,6 +47,7 @@ export function Sidebar({
   newBot,
   inert,
   settings,
+  apps,
   search,
   toggleSearch,
 }: {
@@ -20,6 +56,7 @@ export function Sidebar({
   newBot: () => void;
   inert: boolean;
   settings: () => void;
+  apps: () => void;
   search: boolean;
   toggleSearch: () => void;
 }) {
@@ -27,14 +64,6 @@ export function Sidebar({
   const [input, setInput] = useState("");
   const query = search && input.trim().toLocaleLowerCase();
   const match = (text: string) => !query || text.toLocaleLowerCase().includes(query);
-  const hostTitle = {
-    connected: host.label || "T3 connected",
-    connecting: "Connecting…",
-    disconnected: "Connect T3",
-    expired: "Sign in to T3",
-    offline: "T3 offline",
-  }[host.state];
-
   return (
     <aside aria-label="Bots" inert={inert}>
       <div className="sidebar-title">
@@ -51,10 +80,10 @@ export function Sidebar({
       </div>
       {search && (
         <input
-          className="search"
           autoFocus
+          className="search"
           type="search"
-          placeholder="Search bots and threads"
+          placeholder="Search chats and threads"
           aria-label="Search bots and threads"
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -68,98 +97,76 @@ export function Sidebar({
       )}
       <nav>
         {local.bots.map((bot) => {
+          const all = local.links
+            .filter((link) => link.botId === bot.id)
+            .sort((a, b) => (b.delivery?.at ?? b.createdAt) - (a.delivery?.at ?? a.createdAt));
+          const chats = query
+            ? local.chats.filter((chat) => chat.botId === bot.id && match(chat.title))
+            : [];
+          const links = query
+            ? all.filter(
+                (link) => match(link.project) || match(feeds[link.id]?.thread?.title ?? link.title),
+              )
+            : [];
+          if (!match(bot.name) && !chats.length && !links.length) return null;
           const active = local.selectedBot === bot.id;
-          const all = local.links.filter((link) => link.botId === bot.id);
-          const links = all.filter(
-            (link) =>
-              match(bot.name) ||
-              match(link.project) ||
-              match(feeds[link.id]?.thread?.title ?? link.title),
-          );
-          if (!links.length && !match(bot.name)) return null;
-          const last = local.messages.findLast((message) => message.botId === bot.id);
-          const pending = all.filter((link) => feeds[link.id]?.thread?.pendingRequestCount);
-          const working = all.filter((link) => isWorking(feeds[link.id]?.thread?.status ?? ""));
-          const sub =
-            state.replies[bot.id] !== undefined
-              ? "Replying…"
-              : pending.length
-                ? pending.length + " waiting for you"
-                : working.length
-                  ? working.length + " working"
-                  : all.length
-                    ? all.length + (all.length === 1 ? " thread" : " threads")
-                    : last?.text ||
-                      bot.model ||
-                      (bot.id === "loopy"
-                        ? "Personal assistant"
-                        : bot.id === "bolt"
-                          ? "Coding assistant"
-                          : "New conversation");
+          const { text, signal, time, target } = lastActivity(bot, all, state);
           return (
             <section key={bot.id}>
               <button
                 className={"bot-row" + (active ? " selected" : "")}
-                aria-current={active && !local.selectedLink ? "page" : undefined}
-                onClick={() => actions.choose(bot.id, null)}
+                aria-current={active ? "page" : undefined}
+                onClick={() =>
+                  target ? actions.openChat(bot.id, target.chatId) : actions.choose(bot.id, null)
+                }
               >
-                <Avatar face={bot.avatar} />
+                <span className="contact-face">
+                  <Avatar face={bot.avatar} />
+                  {signal && <i className={"signal " + signal} />}
+                </span>
                 <span className="row-copy">
-                  <strong className="truncate">{bot.name}</strong>
-                  <small className={"truncate" + (pending.length ? " attention" : "")}>{sub}</small>
+                  <span className="between">
+                    <strong className="truncate">{bot.name}</strong>
+                    {time && <time>{clock(time)}</time>}
+                  </span>
+                  <small className={"truncate" + (signal === "decision" ? " attention" : "")}>
+                    {text.replace(/^[#*\s-]+/, "")}
+                  </small>
                 </span>
               </button>
-              {(active || query) && (
+              {(chats.length > 0 || links.length > 0) && (
                 <div className="branch">
-                  {links.toReversed().map((link) => {
+                  {chats.map((chat) => (
+                    <button key={chat.id} onClick={() => actions.openChat(bot.id, chat.id)}>
+                      <MessageCircle />
+                      <span className="truncate">{chat.title}</span>
+                    </button>
+                  ))}
+                  {links.map((link) => {
                     const thread = feeds[link.id]?.thread;
-                    const title = thread?.title ?? link.title;
                     return (
-                      <button
-                        key={link.id}
-                        aria-label={title + (thread ? " · " + threadState(thread) : "")}
-                        aria-current={local.selectedLink === link.id ? "page" : undefined}
-                        onClick={() => actions.choose(bot.id, link.id)}
-                      >
-                        {thread?.pendingRequestCount ? (
-                          <i className="signal decision" />
-                        ) : thread && isWorking(thread.status) ? (
-                          <i className="signal working" />
-                        ) : (
-                          <MessageCircle />
-                        )}
-                        <span className="truncate">{title}</span>
-                        <small className="truncate">{link.project}</small>
+                      <button key={link.id} onClick={() => actions.choose(bot.id, link.id)}>
+                        <Monitor />
+                        <span className="truncate">{thread?.title ?? link.title}</span>
+                        <small>{thread ? threadState(thread) : link.project}</small>
                       </button>
                     );
                   })}
-                  {active && !query && (
-                    <button onClick={() => actions.task()}>
-                      <Plus />
-                      New T3 task
-                    </button>
-                  )}
                 </div>
               )}
             </section>
           );
         })}
-        {query && <p className="no-results hint">No matching bots or threads.</p>}
+        {query && <p className="no-results hint">No matching chats or threads.</p>}
       </nav>
-      <div className="sidebar-bottom">
-        <button className="link-existing" onClick={actions.attach}>
-          <Link2 />
-          Link a thread
+      <div className="sidebar-bottom connection-bar">
+        <button className={"host " + host.state} onClick={apps}>
+          <LayoutGrid />
+          Apps{host.state !== "disconnected" && <i className="signal" />}
         </button>
-        <div className="connection-bar">
-          <button className={"host " + host.state} onClick={actions.connect}>
-            {host.state === "disconnected" ? <CodeXml /> : <i className="signal" />}
-            <span className="truncate">{hostTitle}</span>
-          </button>
-          <IconButton title="Settings" onClick={settings}>
-            <Settings2 />
-          </IconButton>
-        </div>
+        <IconButton title="Settings" onClick={settings}>
+          <Settings2 />
+        </IconButton>
       </div>
     </aside>
   );

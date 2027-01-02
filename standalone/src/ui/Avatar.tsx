@@ -1,11 +1,11 @@
 import type { Avatar as AvatarFace } from "../domain.ts";
 
 const colors: Record<AvatarFace, string> = {
-  Sunny: "#99a9bf",
-  Bolt: "#ff8a21",
-  Scout: "#9757ff",
-  Clover: "#13b777",
-  Pip: "#4584ff",
+  Sunny: "#8c85f1",
+  Bolt: "#fc8a37",
+  Scout: "#399bf6",
+  Clover: "#26bc88",
+  Pip: "#bb77fa",
   Echo: "#12b9da",
   Comet: "#f55d69",
   Nova: "#f5b72c",

@@ -35,7 +35,7 @@ body {
   --orange: light-dark(#8e5400, #edb46a);
   --shadow: 0 8px 30px #0002, 0 1px 6px #0001;
   display: grid;
-  grid-template-columns: 255px minmax(0, 1fr);
+  grid-template-columns: 241px minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
   height: 100dvh;
@@ -222,8 +222,7 @@ dialog header [data-tip]::after {
 .popup button:hover,
 .branch button:hover,
 .thread-result:hover,
-.bot-row:hover,
-.link-existing:hover {
+.bot-row:hover {
   background: var(--hover);
   color: var(--text);
 }
@@ -334,7 +333,7 @@ nav section ~ .no-results {
   justify-content: flex-start;
   border-radius: 14px;
   width: 100%;
-  padding: 10px 11px;
+  padding: 12px 10px;
   gap: 10px;
 }
 .bot-row.selected,
@@ -342,16 +341,36 @@ nav section ~ .no-results {
   background: var(--raised);
   color: var(--text);
 }
+.contact-face {
+  display: flex;
+  position: relative;
+}
+.contact-face .signal {
+  position: absolute;
+  bottom: -1px;
+  right: 0;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.selected .contact-face .signal {
+  box-shadow: 0 0 0 2px var(--raised);
+}
 .row-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
   min-width: 0;
-  gap: 1px;
+  gap: 2px;
 }
 .row-copy strong {
-  font-weight: 510;
+  font-weight: 590;
+}
+.row-copy time {
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 .row-copy small {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .branch {
   margin: 5px 0 7px 22px;
@@ -378,21 +397,8 @@ nav section ~ .no-results {
   width: 14px;
   height: 14px;
 }
-.branch button .signal {
-  margin: 0 3.5px;
-}
 .sidebar-bottom {
   padding: 12px 13px 14px;
-}
-.link-existing {
-  border-radius: 10px;
-  justify-content: flex-start;
-  padding: 10px;
-  width: 100%;
-  color: var(--muted);
-  gap: 10px;
-  font-size: 13px;
-  margin-bottom: 6px;
 }
 .connection-bar {
   display: flex;
@@ -455,7 +461,7 @@ main {
 .titlebar {
   padding: 0 16px;
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) minmax(0, auto) minmax(110px, 1fr);
+  grid-template-columns: minmax(70px, 1fr) minmax(0, auto) minmax(70px, 1fr);
   gap: 8px;
 }
 .top-tools {
@@ -479,7 +485,8 @@ main {
 }
 .identity b {
   font-weight: 550;
-  flex-shrink: 0.3;
+  flex-shrink: 0;
+  max-width: 55%;
 }
 .identity span {
   color: var(--muted);
