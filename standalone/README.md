@@ -67,8 +67,7 @@ Run `npm run package:mac` to build for this Mac’s architecture under `release/
 The offline checks use a temporary profile and a test keychain. The everyday chat check needs an installed Ollama chat model.
 
 ```sh
-npm run build
-node --test test/profile.e2e.ts test/conversations.e2e.ts test/panel.e2e.ts
+npm run test:offline
 npm run test:everyday
 ```
 
