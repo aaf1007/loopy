@@ -3,21 +3,17 @@ import Markdown, { type Components } from "react-markdown";
 import gfm from "remark-gfm";
 import {
   ArrowDown,
-  ArrowUp,
   ArrowUpRight,
   Check,
   ChevronRight,
   CodeXml,
   Copy,
   FilePenLine,
-  GitBranch,
+  Paperclip,
   Link2,
   LockKeyhole,
   MessageCircle,
-  Plus,
   RefreshCw,
-  Square,
-  X,
 } from "lucide-react";
 import type {
   Bot,
@@ -295,6 +291,17 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
         date={message.createdAt}
         task={message.proposal ? undefined : () => actions.task({ message: message.text })}
       />
+      {message.brief && (
+        <div className="file-label">
+          <Paperclip />
+          <span className="truncate">{message.brief.name}</span>
+        </div>
+      )}
+      {message.memory && (
+        <button className="inline-action memory-link" onClick={actions.profile}>
+          Edit memory
+        </button>
+      )}
       {message.proposal && (
         <article className="task-card draft-card">
           <div className="detail">
@@ -515,7 +522,7 @@ export function Conversation({
                     T3 tasks
                   </>
                 )}{" "}
-                · {clock(events[0]!.createdAt)}
+                {events[0] && "· " + clock(events[0].createdAt)}
               </p>
               {events.map((item) =>
                 "role" in item ? (
@@ -548,208 +555,5 @@ export function Conversation({
         </IconButton>
       )}
     </div>
-  );
-}
-
-export function Composer({
-  bot,
-  link,
-  state,
-  actions,
-  text,
-  setText,
-}: {
-  bot: Bot;
-  link?: Link;
-  state: Snapshot;
-  actions: ChatActions;
-  text: string;
-  setText: (text: string) => void;
-}) {
-  const [menu, setMenu] = useState(false);
-  const [draft, setDraft] = useState(false);
-  const [sending, setSending] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const request = useRef<{ text: string; id: string } | null>(null);
-  const feed = link && state.feeds[link.id];
-  const thread = feed?.thread;
-  const disabled =
-    link &&
-    (!thread ||
-      !state.host.canWrite ||
-      !!feed?.error ||
-      thread.readOnly ||
-      thread.archived ||
-      thread.pendingRequestCount > 0);
-  const chatId = activeChat(state.local, bot.id)?.id;
-  const answering = !link && state.replies[chatId ?? bot.id] !== undefined;
-  const working = !!thread?.activeRunId && isWorking(thread.status);
-  const preparing = !link && draft;
-  const label = link ? "Message T3" : draft ? "Draft task" : "Message " + bot.name;
-  const submit = async () => {
-    if (disabled || sending || answering || !text.trim()) return;
-    setSending(true);
-    if (request.current?.text !== text) request.current = { text, id: crypto.randomUUID() };
-    try {
-      if (!link) setText("");
-      await run(
-        link
-          ? { type: "send", linkId: link.id, message: text, requestId: request.current.id }
-          : { type: "message", botId: bot.id, chatId, text, intent: draft ? "draft" : "chat" },
-      );
-      if (link) setText("");
-      setDraft(false);
-      request.current = null;
-    } catch (error) {
-      actions.warn(errorMessage(error));
-    } finally {
-      setSending(false);
-      input.current?.focus();
-    }
-  };
-
-  function stop() {
-    const command =
-      link && thread?.activeRunId
-        ? run({ type: "interrupt", linkId: link.id, runId: thread.activeRunId })
-        : run({ type: "cancelReply", botId: bot.id, chatId });
-    void command.catch((error) => actions.warn(errorMessage(error)));
-  }
-
-  return (
-    <footer className="composer-area page-width">
-      {link && thread && (
-        <div className="composer-meta">
-          <span className="truncate">
-            <GitBranch />
-            {thread.branch || "Project folder"} · {thread.model}
-          </span>
-          <span>
-            {thread.readOnly || !state.host.canWrite
-              ? "Read only"
-              : thread.runtimeMode === "approval-required"
-                ? "Supervised"
-                : thread.runtimeMode}
-          </span>
-        </div>
-      )}
-      {draft && bot.model && (
-        <button className="draft-chip" onClick={() => setDraft(false)}>
-          <FilePenLine />
-          Draft a T3 task
-          <X />
-        </button>
-      )}
-      <div className="composer">
-        {!link && (
-          <div
-            className="plus-menu"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setMenu(false);
-            }}
-          >
-            <IconButton title="Chat actions" onClick={() => setMenu((open) => !open)}>
-              <Plus />
-            </IconButton>
-            {menu && (
-              <div className="popup" onClick={() => setMenu(false)}>
-                {bot.model && (
-                  <button
-                    onClick={() => {
-                      setDraft(!draft);
-                      input.current?.focus();
-                    }}
-                  >
-                    <FilePenLine />
-                    {draft ? "Return to chat" : "Draft a coding task"}
-                  </button>
-                )}
-                <button onClick={() => actions.task({ message: text }, true)}>
-                  <CodeXml />
-                  New T3 task
-                </button>
-                <button onClick={actions.attach}>
-                  <Link2 />
-                  Link a thread
-                </button>
-                <button onClick={actions.profile}>
-                  <Avatar face={bot.avatar} size={17} />
-                  Bot settings
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        <textarea
-          ref={input}
-          aria-label={label}
-          value={text}
-          rows={1}
-          disabled={!!disabled}
-          readOnly={!!link && sending}
-          maxLength={link ? 120000 : 32000}
-          placeholder={
-            disabled
-              ? !thread || feed?.error
-                ? "Waiting for T3…"
-                : thread.pendingRequestCount
-                  ? "Review the pending request above"
-                  : "This thread is read-only"
-              : preparing
-                ? "Describe a task for T3…"
-                : label + "…"
-          }
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            void submit();
-          }}
-        />
-        {!link && bot.model && !draft && (
-          <IconButton
-            className="task-icon"
-            title="Draft a T3 task"
-            onClick={() => {
-              setDraft(true);
-              input.current?.focus();
-            }}
-          >
-            <CodeXml />
-          </IconButton>
-        )}
-        {(answering || (working && state.host.canWrite && !thread?.readOnly)) && (
-          <IconButton title={link ? "Stop run" : "Stop reply"} onClick={stop} className="stop">
-            <Square fill="currentColor" size={12} />
-          </IconButton>
-        )}
-        {!answering && (
-          <button
-            className="send"
-            data-tip={label}
-            aria-label={label}
-            disabled={sending || !!disabled || !text.trim()}
-            onClick={() => void submit()}
-          >
-            <ArrowUp />
-          </button>
-        )}
-      </div>
-      <div className="composer-note">
-        {link ? (
-          "Replies go to this T3 thread"
-        ) : draft ? (
-          "Only this message is used for the draft"
-        ) : (
-          <>
-            <LockKeyhole />
-            {bot.model ? "Private · " + bot.model : "Private on this Mac"}
-          </>
-        )}
-      </div>
-    </footer>
   );
 }

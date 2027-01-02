@@ -14,7 +14,8 @@ import { ChatMenu } from "./ChatMenu.tsx";
 import { activeChat, inChat } from "../chats.ts";
 import { BotEditor } from "./BotEditor.tsx";
 import { Connection } from "./Connection.tsx";
-import { type ChatActions, Composer, Conversation, Status } from "./Conversation.tsx";
+import { Composer, type Draft } from "./Composer.tsx";
+import { type ChatActions, Conversation, Status } from "./Conversation.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { Tasks } from "./Tasks.tsx";
 import { Dialog, errorMessage, IconButton, run, value } from "./shared.tsx";
@@ -44,14 +45,25 @@ function App({ state }: { state: Snapshot }) {
   const [query, setQuery] = useState(false);
   const [sidebar, setSidebar] = useState(false);
   const [warning, setWarning] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [confirming, setConfirming] = useState(false);
   const warn = (error: unknown) => setWarning(errorMessage(error));
   const send = (command: Command) => {
     void run(command).catch(warn);
   };
-  function setDraft(id: string, text: string) {
-    setDrafts((previous) => ({ ...previous, [id]: text }));
+  function clearDraft(id: string) {
+    setDrafts((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  }
+  function updateDraft(id: string, patch: Partial<Draft>, restore = false) {
+    setDrafts((previous) => {
+      const current = previous[id] ?? { text: "" };
+      if (restore && (current.text || current.brief || current.mode)) return previous;
+      return { ...previous, [id]: { ...current, ...patch } };
+    });
   }
   function close() {
     if (confirming) return;
@@ -184,7 +196,10 @@ function App({ state }: { state: Snapshot }) {
                   " and its private messages, notes and thread links? The threads remain in T3.",
                 async () => {
                   await run({ type: "deleteBot", botId: target.id });
-                  setDraft(target.id, "");
+                  clearDraft(target.id);
+                  for (const item of [...local.chats, ...local.links]) {
+                    if (item.botId === target.id) clearDraft(item.id);
+                  }
                 },
                 "Delete bot",
               )
@@ -293,7 +308,7 @@ function App({ state }: { state: Snapshot }) {
             draft={modal.draft}
             close={close}
             done={() => {
-              if (modal.clearKey) setDraft(modal.clearKey, "");
+              if (modal.clearKey) clearDraft(modal.clearKey);
               setModal(undefined);
             }}
           />
@@ -331,13 +346,7 @@ function App({ state }: { state: Snapshot }) {
             )}
             {feed?.thread && <Status feed={feed} />}
           </div>
-          <ChatMenu
-            key={bot.id}
-            local={local}
-            bot={bot}
-            actions={actions}
-            forget={(id) => setDraft(id, "")}
-          />
+          <ChatMenu key={bot.id} local={local} bot={bot} actions={actions} forget={clearDraft} />
           <div className="top-tools right">
             {link ? (
               <>
@@ -366,7 +375,7 @@ function App({ state }: { state: Snapshot }) {
                         "? It will keep running in T3. You can link it again at any time.",
                       async () => {
                         await run({ type: "unlink", linkId: link.id });
-                        setDraft(key, "");
+                        clearDraft(key);
                       },
                       "Unlink thread",
                     )
@@ -400,8 +409,8 @@ function App({ state }: { state: Snapshot }) {
           link={link}
           state={state}
           actions={actions}
-          text={drafts[key] ?? ""}
-          setText={(text) => setDraft(key, text)}
+          draft={drafts[key] ?? { text: "" }}
+          update={(patch, restore) => updateDraft(key, patch, restore)}
         />
       </main>
       {renderModal()}
