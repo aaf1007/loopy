@@ -56,7 +56,26 @@ const format = {
   },
 };
 
+// Small local models can copy the file template into replies about an incoming attachment.
+function requestsFile(text: string) {
+  return (
+    /\b(?:as|into|make|create|write|draft|send|give|generate|export|revise|edit|save|update|return|download|attach)\b/i.test(
+      text,
+    ) && /\b(?:markdown|file|document|download)\b|\.(?:txt|md)\b/i.test(text)
+  );
+}
+
 export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "chat") {
+  const recent = history
+    .filter(
+      (item) =>
+        item.botId === bot.id &&
+        item.engine === bot.subscription?.engine &&
+        (!item.unanswered || item === history.at(-1)),
+    )
+    .slice(intent === "draft" ? -1 : -24);
+  const canDeliverFile =
+    bot.subscription || recent.at(-2)?.document || requestsFile(recent.at(-1)?.text ?? "");
   const system = [
     intent === "chat" &&
       "You are " + bot.name + ", a personal assistant in Loopy. Keep replies concise.",
@@ -66,7 +85,7 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
       bot.notes &&
       "Notes for this bot\n" + bot.notes,
     "You cannot open projects, local files or apps. Never claim work was run.",
-    intent === "chat" && fileInstructions,
+    intent === "chat" && canDeliverFile && fileInstructions,
     intent === "draft" &&
       "Return a JSON object with a short title and a message instructing a coding agent. Include a way to check the result. Only use details in this request.",
   ]
@@ -74,15 +93,7 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
     .join("\n");
   const messages = [];
   let remaining = 18_000;
-  for (const item of history
-    .filter(
-      (item) =>
-        item.botId === bot.id &&
-        item.engine === bot.subscription?.engine &&
-        (!item.unanswered || item === history.at(-1)),
-    )
-    .slice(intent === "draft" ? -1 : -24)
-    .reverse()) {
+  for (const item of recent.reverse()) {
     let content = item.text;
     if (item.proposal) content += "\n" + item.proposal.message;
     if (item.document && intent === "chat") {

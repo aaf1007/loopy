@@ -36,7 +36,10 @@ NodeTest.test("a local model can work from a private brief before T3 is connecte
   await input.press("Enter");
   await page.locator(".local-message .prose").waitFor({ timeout: 90000 });
   await proof(page, "everyday");
-  NodeAssert.match(await page.locator(".local-message .prose").innerText(), /207/);
+  const reply = await page.locator(".local-message .prose").innerText();
+  NodeAssert.match(reply, /207/);
+  NodeAssert.doesNotMatch(reply, /file Demo notes\.md/i);
+  NodeAssert.equal(await page.locator("main .file-card").count(), 0);
   NodeAssert.equal(await page.locator(".draft-card, .task-card").count(), 0);
   await btn("Demo notes.md").click();
   await page
@@ -54,7 +57,7 @@ NodeTest.test("a local model can work from a private brief before T3 is connecte
   await btn("Conversations with Loopy").click();
   await btn("Saved replies").click();
   const saved = page.getByRole("dialog");
-  await saved.getByText(/207/).waitFor();
+  NodeAssert.match(await saved.innerText(), /207/);
   await proof(page, "saved");
   await saved.getByRole("button", { name: /What room/ }).click();
   await btn("Saved").click();

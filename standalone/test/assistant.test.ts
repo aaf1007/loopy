@@ -22,6 +22,23 @@ NodeTest.test("only the selected bot's notes and private messages can reach a mo
   NodeAssert.doesNotMatch(JSON.stringify(messages), /keep private/);
 });
 
+NodeTest.test(
+  "a local attachment question stays a chat, while requests and revisions can deliver files",
+  () => {
+    const brief = { name: "Demo notes.md", text: "Make a file for the demo in Room 207." };
+    const instructions = (text: string) =>
+      context(bot, [{ ...history[1]!, text, brief }])[0]!.content;
+    for (const question of ["What room is the demo in?", "What does the file say about the demo?"])
+      NodeAssert.doesNotMatch(instructions(question), /~~~file/);
+    for (const task of [
+      "Make me a Markdown file",
+      "Turn my notes into a file",
+      "Revise demo.md and use short bullets",
+    ])
+      NodeAssert.match(instructions(task), /~~~file/);
+  },
+);
+
 NodeTest.test("cloud models cannot be selected as a local assistant", async () => {
   const list = await models(async () =>
     Response.json({
