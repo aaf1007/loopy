@@ -10,6 +10,7 @@ export function Sidebar({
   state,
   actions,
   newBot,
+  inert,
   settings,
   search,
   toggleSearch,
@@ -17,6 +18,7 @@ export function Sidebar({
   state: Snapshot;
   actions: ChatActions;
   newBot: () => void;
+  inert: boolean;
   settings: () => void;
   search: boolean;
   toggleSearch: () => void;
@@ -34,7 +36,7 @@ export function Sidebar({
   }[host.state];
 
   return (
-    <aside aria-label="Bots">
+    <aside aria-label="Bots" inert={inert}>
       <div className="sidebar-title">
         <h1>Loopy</h1>
         <IconButton
