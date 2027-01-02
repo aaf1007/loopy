@@ -8,7 +8,7 @@ import {
   ChevronRight,
   CodeXml,
   Copy,
-  FilePenLine,
+  Monitor,
   Paperclip,
   LockKeyhole,
   RefreshCw,
@@ -129,7 +129,57 @@ function Bubble({
   );
 }
 
-export function TaskCard({
+function Request({
+  feed,
+  link,
+  state,
+  actions,
+}: {
+  feed: Feed;
+  link: Link;
+  state: Snapshot;
+  actions: ChatActions;
+}) {
+  const { thread, question } = feed;
+  if (!thread?.pendingRequestCount || feed.error) return null;
+  if (question && state.host.canWrite && !thread.readOnly)
+    return (
+      <Question
+        key={question.requestId}
+        pending={question}
+        submit={(answers) =>
+          run({ type: "answer", linkId: link.id, requestId: question.requestId, answers })
+        }
+      />
+    );
+  return (
+    <div className="notice pending-approval">
+      <LockKeyhole />
+      <div>
+        <strong>
+          {thread.pendingQuestionRequestIds?.length
+            ? "A question is waiting"
+            : "T3 needs your approval"}
+        </strong>
+        <p>Open the thread in T3 to review and respond.</p>
+      </div>
+      {feed.openURL && (
+        <button
+          className="secondary"
+          onClick={() =>
+            void run({ type: "open", linkId: link.id }).catch((error) =>
+              actions.warn(errorMessage(error)),
+            )
+          }
+        >
+          Open in T3 <ArrowUpRight />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TaskUpdate({
   link,
   state,
   actions,
@@ -139,52 +189,42 @@ export function TaskCard({
   actions: ChatActions;
 }) {
   const feed = state.feeds[link.id];
-  const title = feed?.thread?.title ?? link.title;
+  const thread = feed?.thread;
+  const title = thread?.title ?? link.title;
   const connected = state.host.state === "connected";
+  const selected = link.id === state.local.selectedLink;
+  const preview =
+    feed?.preview && !feed.error && !thread?.pendingRequestCount && thread?.status !== "rolled_back"
+      ? feed.preview
+      : "";
+  const working = thread && !feed?.error && !thread.pendingRequestCount && isWorking(thread.status);
   return (
-    <article className="task-card">
-      <div className="between">
-        <span className="project-name truncate">
-          <CodeXml />
-          {link.project}
-        </span>
-        {connected ? <Status feed={feed} /> : <span className="muted">Offline</span>}
-      </div>
-      <button className="card-title" onClick={() => actions.choose(link.botId, link.id)}>
-        <strong>{title}</strong>
-        <ChevronRight />
-      </button>
-      {feed?.thread && (
-        <p className="detail truncate">
-          {feed.thread.model}
-          {feed.thread.worktreePath ? " · Separate worktree" : " · Project folder"}
-        </p>
+    <article className="task-update">
+      {preview ? (
+        <Bubble mine={false} text={preview} date={link.delivery?.at} />
+      ) : (
+        working && <Bubble mine={false} text="T3 is working on it. I’ll keep you posted here." />
       )}
-      {feed?.preview && <p className="preview">{feed.preview}</p>}
-      {feed?.error && <p role="alert">{feed.error}</p>}
-      <div className="card-actions">
-        <button className="secondary" onClick={() => actions.choose(link.botId, link.id)}>
-          View thread
+      <div className="receipt">
+        <button
+          className="task-link"
+          aria-label={"View thread · " + title}
+          onClick={() => actions.choose(link.botId, link.id)}
+        >
+          {connected ? <Status feed={feed} /> : <span>Offline</span>}
+          <span className="truncate">
+            <b>{link.project}</b> · {title}
+          </span>
+          <ChevronRight />
         </button>
-        {feed?.openURL && (
-          <button
-            className="inline-action"
-            onClick={() =>
-              void run({ type: "open", linkId: link.id }).catch((error) =>
-                actions.warn(errorMessage(error)),
-              )
-            }
-          >
-            Open in T3
-            <ArrowUpRight />
-          </button>
-        )}
         {!connected && (
           <button className="inline-action" onClick={actions.connect}>
             Reconnect
           </button>
         )}
       </div>
+      {feed?.error && <p role="alert">{feed.error}</p>}
+      {feed && !selected && <Request feed={feed} state={state} link={link} actions={actions} />}
     </article>
   );
 }
@@ -290,23 +330,28 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
         </button>
       )}
       {message.proposal && (
-        <article className="task-card draft-card">
-          <div className="detail">
-            <FilePenLine />
-            Draft · Only on this Mac
-          </div>
-          <strong>{message.proposal.title}</strong>
-          <p className="preview">{message.proposal.message}</p>
-          <div className="card-actions">
-            <button
-              className="secondary"
-              onClick={() => actions.task(message.proposal, false, message.id)}
-            >
-              Review task
-              <ChevronRight />
-            </button>
-          </div>
-        </article>
+        <div className="suggestions draft-card">
+          <button
+            className="review"
+            onClick={() => actions.task(message.proposal, false, message.id)}
+          >
+            <Monitor />
+            Review task
+            <ChevronRight />
+          </button>
+          <button
+            onClick={() =>
+              void run({
+                type: "dismissProposal",
+                botId: message.botId,
+                chatId: message.chatId,
+                proposalId: message.id,
+              }).catch((error) => actions.warn(errorMessage(error)))
+            }
+          >
+            Dismiss
+          </button>
+        </div>
       )}
     </div>
   );
@@ -346,7 +391,11 @@ function ThreadChat({
         <p role="alert">{feed.error}</p>
         <button
           className="secondary"
-          onClick={() => void run({ type: "refresh", linkId: link.id })}
+          onClick={() =>
+            void run({ type: "refresh", linkId: link.id }).catch((error) =>
+              actions.warn(errorMessage(error)),
+            )
+          }
         >
           <RefreshCw />
           Retry
@@ -392,41 +441,7 @@ function ThreadChat({
       {!feed.messages.length && !isWorking(thread.status) && (
         <p className="center-note">No messages yet.</p>
       )}
-      {thread.pendingRequestCount > 0 &&
-        (feed.question && state.host.canWrite && !thread.readOnly ? (
-          <Question
-            key={feed.question.requestId}
-            pending={feed.question}
-            submit={(answers) =>
-              run({ type: "answer", linkId: link.id, requestId: feed.question!.requestId, answers })
-            }
-          />
-        ) : (
-          <div className="notice pending-approval">
-            <LockKeyhole />
-            <div>
-              <strong>
-                {thread.pendingQuestionRequestIds?.length
-                  ? "A question is waiting"
-                  : "T3 needs your approval"}
-              </strong>
-              <p>Open the thread in T3 to review and respond.</p>
-            </div>
-            {feed.openURL && (
-              <button
-                className="secondary"
-                onClick={() =>
-                  void run({ type: "open", linkId: link.id }).catch((error) =>
-                    actions.warn(errorMessage(error)),
-                  )
-                }
-              >
-                Open in T3
-                <ArrowUpRight />
-              </button>
-            )}
-          </div>
-        ))}
+      <Request feed={feed} state={state} actions={actions} link={link} />
       {isWorking(thread.status) && !thread.pendingRequestCount && (
         <p className="progress-line">
           <Status feed={feed} />
@@ -464,8 +479,10 @@ export function Conversation({
   const messages = state.local.messages.filter(
     (item) => belongs(item) && !pending.some((entry) => entry.proposalId === item.id),
   );
+  const eventTime = (item: Link | PrivateMessage | PendingLaunch) =>
+    "threadId" in item && item.delivery ? item.delivery.at : item.createdAt;
   const events = [...messages, ...state.local.links.filter(belongs), ...pending].sort(
-    (a, b) => a.createdAt - b.createdAt,
+    (a, b) => eventTime(a) - eventTime(b),
   );
   const empty = !link && !events.length && reply === undefined;
 
@@ -494,7 +511,9 @@ export function Conversation({
         }}
       >
         <div className="page-width flow">
-          {!link && <p className="center-note">{dateLabel(events[0]?.createdAt ?? openedAt)}</p>}
+          {!link && (
+            <p className="center-note">{dateLabel(events[0] ? eventTime(events[0]) : openedAt)}</p>
+          )}
           {link ? (
             <ThreadChat link={link} feed={feed} state={state} actions={actions} />
           ) : empty ? (
@@ -512,7 +531,7 @@ export function Conversation({
                     actions={actions}
                   />
                 ) : (
-                  <TaskCard key={item.id} link={item} actions={actions} state={state} />
+                  <TaskUpdate key={item.id} link={item} actions={actions} state={state} />
                 ),
               )}
               {reply !== undefined && <Bubble text={reply || "Thinking…"} raw mine={false} />}

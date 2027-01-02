@@ -24,7 +24,8 @@ NodeTest.test(
         const threads = async () => JSON.parse(await host.cli("thread", "list", "--json"));
         const before = (await threads()).length;
         try {
-          await button("Set up private chat").click();
+          await button("Conversations with Loopy").click();
+          await button("Bot settings").click();
           await page.getByLabel("Private notes").fill("PRIVATE-NOTE. I like small cafés.");
           await button("Find local models").click();
           await page.getByLabel("Local Ollama model").selectOption(model);
@@ -35,6 +36,7 @@ NodeTest.test(
           await input.press("Enter");
           await page.locator(".local-message .prose").waitFor({ timeout: 90_000 });
           await proof(page, "private");
+          await button("Chat actions").click();
           await button("Draft a T3 task").click();
           await input.fill("Fix the hidden captions bug in video exports. Add a regression test.");
           await input.press("Enter");
@@ -57,7 +59,8 @@ NodeTest.test(
             .selectOption(JSON.stringify({ instanceId: "devReplay", model: "multi-turn" }));
           await proof(page, "review");
           await button("Start in T3").click();
-          await page.locator(".task-card .status.done").waitFor();
+          await page.locator(".task-update .status.done").waitFor();
+          NodeAssert.equal(await page.locator(".draft-card").count(), 0);
           await proof(page, "handoff");
           await page.locator(".local-message .mine").first().hover();
           await page
