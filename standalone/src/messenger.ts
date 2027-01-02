@@ -1,4 +1,5 @@
 import { chat } from "./assistant.ts";
+import { suggestHandoff } from "./handoff.ts";
 import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
 import type { Browse, Command, Link, PendingLaunch, Snapshot, Update } from "./domain.ts";
@@ -209,6 +210,7 @@ export class Messenger {
       project.title,
       task,
       command.chatId,
+      command.proposalId,
     );
     await this.#exclusive(entry.id, async () => {
       try {
@@ -226,8 +228,24 @@ export class Messenger {
     const { botId, chatId, text, intent } = command;
     const replyKey = chatId ?? botId;
     const bot = this.#library.bot(botId);
-    if (!bot.model) throw new Problem("Pick a local model for this bot.");
     if (this.#replies.has(replyKey)) throw new Problem("This bot is already replying.");
+    const handoff = intent === "chat" && suggestHandoff(text, this.#catalog.projects);
+    if (handoff) {
+      const project = this.#catalog.projects.find((item) => item.id === handoff.projectId);
+      this.#library.message(botId, "user", text, undefined, chatId);
+      this.#library.message(
+        botId,
+        "assistant",
+        project
+          ? "I can work on this in a separate copy of " + project.title + " with T3."
+          : "I can ask T3 to work on this. Which project should I use?",
+        { title: handoff.title, message: handoff.message },
+        chatId,
+      );
+      this.#emit();
+      return;
+    }
+    if (!bot.model) throw new Problem("Pick a local model for this bot.");
     const reply = { botId, text: "", cancel: new AbortController() };
     this.#library.message(botId, "user", text, undefined, chatId);
     this.#replies.set(replyKey, reply);
@@ -253,7 +271,7 @@ export class Messenger {
           }
         },
         await this.#shell.ollama.connect(),
-        intent,
+        intent === "draft" ? "draft" : "chat",
       );
       if (!reply.cancel.signal.aborted)
         this.#library.message(botId, "assistant", result.text, result.proposal, chatId);
@@ -323,6 +341,9 @@ export class Messenger {
         }
         break;
       }
+      case "dismissProposal":
+        library.dismissProposal(command.botId, command.chatId, command.proposalId);
+        break;
       case "dismissNotice":
         this.#notice = undefined;
         break;

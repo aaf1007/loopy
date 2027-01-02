@@ -50,7 +50,7 @@ const Reference = z.object({
   project: z.string(),
   createdAt: z.number(),
 });
-const PendingLaunch = Reference.extend({ grantId: Id, task: Task });
+const PendingLaunch = Reference.extend({ grantId: Id, task: Task, proposalId: Id.optional() });
 export type PendingLaunch = z.infer<typeof PendingLaunch>;
 const Link = Reference.extend({ projectId: Id, threadId: Id, title: z.string() });
 export type Link = z.infer<typeof Link>;
@@ -123,11 +123,12 @@ export const Command = z.discriminatedUnion("type", [
   Action("settings", { theme: Theme, notifications: z.boolean() }),
   Action("message", {
     ...ChatTarget,
-    intent: z.enum(["chat", "draft"]),
+    intent: z.enum(["chat", "draft", "private"]),
     text: z.string().trim().min(1).max(32000),
   }),
   Action("cancelReply", ChatTarget),
-  Action("launch", { ...ChatTarget, environmentId: Id, task: Task }),
+  Action("launch", { ...ChatTarget, environmentId: Id, task: Task, proposalId: Id.optional() }),
+  Action("dismissProposal", { ...ChatTarget, proposalId: Id }),
   Action("recover", IdForLaunch),
   Action("forgetPending", IdForLaunch),
   Action("attach", { ...ChatTarget, environmentId: Id, projectId: Id, threadId: Id }),
