@@ -1,21 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  ArrowUpRight,
-  ChevronLeft,
-  CodeXml,
-  Link2Off,
-  PanelLeft,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { Monitor, PanelLeft, X } from "lucide-react";
+import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { activeChat, inChat } from "../chats.ts";
 import { BotEditor } from "./BotEditor.tsx";
 import { Connection } from "./Connection.tsx";
 import { Composer, type Draft } from "./Composer.tsx";
-import { type ChatActions, Conversation, Status } from "./Conversation.tsx";
+import { type ChatActions, Conversation } from "./Conversation.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { Tasks } from "./Tasks.tsx";
 import { Dialog, errorMessage, IconButton, run, value } from "./shared.tsx";
@@ -34,13 +27,29 @@ type Modal =
     }
   | { type: "confirm"; message: string; action: () => Promise<void>; label: string };
 
+function watchWidth(query: string) {
+  const media = window.matchMedia(query);
+  const subscribe = (update: () => void) => {
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  };
+  return () => useSyncExternalStore(subscribe, () => media.matches);
+}
+const useSmallWindow = watchWidth("(max-width: 740px)");
+const useOverlay = watchWidth("(max-width: 960px)");
+
 function App({ state }: { state: Snapshot }) {
   const { host, local } = state;
   const bot = local.bots.find((item) => item.id === local.selectedBot) ?? local.bots[0]!;
   const link = local.links.find((item) => item.id === local.selectedLink && item.botId === bot.id);
-  const feed = link && state.feeds[link.id];
+  const links = local.links.filter((item) => item.botId === bot.id);
+  const signal = workSignal(links, state.feeds);
+  const [panel, setPanel] = useState<string>();
+  const showPanel = !!link || panel === bot.id;
+  const small = useSmallWindow();
+  const overlay = useOverlay() && showPanel;
   const chatId = activeChat(local, bot.id)?.id;
-  const key = link?.id ?? chatId ?? bot.id;
+  const key = chatId ?? bot.id;
   const [modal, setModal] = useState<Modal>();
   const [query, setQuery] = useState(false);
   const [sidebar, setSidebar] = useState(false);
@@ -91,10 +100,14 @@ function App({ state }: { state: Snapshot }) {
         clearKey: clear ? key : undefined,
       }),
     attach: () => open({ type: "attach", owner: bot.id, chatId }),
-    newChat: () => send({ type: "newChat", botId: bot.id }),
+    newChat: () => {
+      setPanel(undefined);
+      send({ type: "newChat", botId: bot.id });
+    },
     openChat: (botId, target) => {
       setSidebar(false);
       setQuery(false);
+      setPanel(undefined);
       send({ type: "openChat", botId, chatId: target });
     },
     connect: () => open({ type: "connect" }),
@@ -102,11 +115,16 @@ function App({ state }: { state: Snapshot }) {
     choose: (botId, linkId) => {
       setSidebar(false);
       setQuery(false);
+      setPanel(linkId ? botId : undefined);
       send({ type: "choose", botId, linkId });
     },
     warn: setWarning,
     confirm: (message, action, label) => open({ type: "confirm", message, action, label }),
   };
+  function closePanel() {
+    setPanel(undefined);
+    if (link) send({ type: "choose", botId: bot.id, linkId: null });
+  }
   const disconnect = () =>
     actions.confirm(
       "Remove this Mac’s thread links, pending requests and T3 model preferences? T3 keeps your threads and running tasks. Your private chats stay here.",
@@ -122,7 +140,7 @@ function App({ state }: { state: Snapshot }) {
         if (sidebar || query) {
           setSidebar(false);
           setQuery(false);
-        } else if (link) actions.choose(bot.id, null);
+        } else if (showPanel) closePanel();
         return;
       }
       if (!event.metaKey && !event.ctrlKey) return;
@@ -132,6 +150,7 @@ function App({ state }: { state: Snapshot }) {
           else actions.newChat();
           break;
         case "k":
+          if (overlay) closePanel();
           setSidebar(true);
           setQuery(true);
           break;
@@ -318,77 +337,45 @@ function App({ state }: { state: Snapshot }) {
   }
 
   return (
-    <div className={"app theme-" + local.theme + (sidebar ? " sidebar-open" : "")}>
+    <div
+      className={
+        "app theme-" +
+        local.theme +
+        (sidebar ? " sidebar-open" : "") +
+        (showPanel ? " work-open" : "")
+      }
+    >
       {sidebar && (
         <button aria-label="Close sidebar" className="scrim" onClick={() => setSidebar(false)} />
       )}
       <Sidebar
         state={state}
         actions={actions}
+        inert={overlay}
         settings={() => open({ type: "settings" })}
         newBot={() => open({ type: "bot" })}
         search={query}
         toggleSearch={() => setQuery(!query)}
       />
-      <main inert={sidebar && window.matchMedia("(max-width: 740px)").matches}>
+      <main inert={(sidebar && small) || overlay}>
         <header className="titlebar">
           <div className="top-tools">
             <IconButton className="show-sidebar" title="Show bots" onClick={() => setSidebar(true)}>
               <PanelLeft />
             </IconButton>
-            {link && (
-              <IconButton
-                title={"Back to " + bot.name}
-                onClick={() => actions.choose(bot.id, null)}
-              >
-                <ChevronLeft />
-              </IconButton>
-            )}
-            {feed?.thread && <Status feed={feed} />}
           </div>
           <ChatMenu key={bot.id} local={local} bot={bot} actions={actions} forget={clearDraft} />
           <div className="top-tools right">
-            {link ? (
-              <>
-                {feed?.openURL && (
-                  <IconButton
-                    title="Open in T3"
-                    onClick={() => send({ type: "open", linkId: link.id })}
-                  >
-                    <ArrowUpRight />
-                  </IconButton>
-                )}
-                {feed && (
-                  <IconButton
-                    title="Refresh thread"
-                    onClick={() => send({ type: "refresh", linkId: link.id })}
-                  >
-                    <RefreshCw />
-                  </IconButton>
-                )}
-                <IconButton
-                  title="Unlink thread"
-                  onClick={() =>
-                    actions.confirm(
-                      "Remove this thread from " +
-                        bot.name +
-                        "? It will keep running in T3. You can link it again at any time.",
-                      async () => {
-                        await run({ type: "unlink", linkId: link.id });
-                        clearDraft(key);
-                      },
-                      "Unlink thread",
-                    )
-                  }
-                >
-                  <Link2Off />
-                </IconButton>
-              </>
-            ) : (
-              <IconButton title="Start a coding task" onClick={() => actions.task()}>
-                <CodeXml />
-              </IconButton>
-            )}
+            <button
+              className={"work-toggle " + signal}
+              aria-label="T3 threads"
+              aria-expanded={showPanel}
+              aria-controls={showPanel ? "work-panel" : undefined}
+              onClick={() => (showPanel ? closePanel() : setPanel(bot.id))}
+            >
+              <Monitor />
+              T3{signal && <i className="signal" />}
+            </button>
           </div>
         </header>
         {(warning || state.notice) && (
@@ -402,17 +389,46 @@ function App({ state }: { state: Snapshot }) {
             </IconButton>
           </div>
         )}
-        <Conversation key={key} bot={bot} link={link} state={state} actions={actions} />
+        <Conversation key={key} bot={bot} state={state} actions={actions} />
         <Composer
           key={"input-" + key}
           bot={bot}
-          link={link}
           state={state}
           actions={actions}
           draft={drafts[key] ?? { text: "" }}
           update={(patch, restore) => updateDraft(key, patch, restore)}
         />
       </main>
+      {overlay && (
+        <button className="work-scrim" aria-label="Return to chat" onClick={closePanel} />
+      )}
+      {showPanel && (
+        <WorkPanel
+          key={link?.id}
+          bot={bot}
+          state={state}
+          actions={actions}
+          link={link}
+          links={links}
+          close={closePanel}
+          forget={clearDraft}
+          back={() => {
+            setPanel(bot.id);
+            send({ type: "choose", botId: bot.id, linkId: null });
+          }}
+        >
+          {link && (
+            <Composer
+              bot={bot}
+              link={link}
+              state={state}
+              actions={actions}
+              draft={drafts[link.id] ?? { text: "" }}
+              update={(patch, restore) => updateDraft(link.id, patch, restore)}
+            />
+          )}
+        </WorkPanel>
+      )}
       {renderModal()}
     </div>
   );
