@@ -1,6 +1,6 @@
 import "./question.css";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Answers, Pending } from "../t3/thread.ts";
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
 type Choice = { selected: string[]; custom: string };
 
 export function Question({ pending, submit }: Props) {
+  const group = useId();
   const [choices, setChoices] = useState<Record<string, Choice>>(() =>
     Object.fromEntries(
       pending.questions.map((question) => [
@@ -86,13 +87,13 @@ export function Question({ pending, submit }: Props) {
             <p className="question-prompt">{question.question}</p>
             {question.options.map((option, optionIndex) => {
               const value = option.value ?? option.label;
-              const inputId = `question-${index}-${optionIndex}`;
+              const inputId = `${group}-${index}-${optionIndex}`;
               return (
                 <label className="question-option" htmlFor={inputId} key={value}>
                   <input
                     id={inputId}
                     type={question.multiSelect ? "checkbox" : "radio"}
-                    name={`question-${index}`}
+                    name={`${group}-${index}`}
                     value={value}
                     checked={choice.selected.includes(value)}
                     onChange={(event) => toggle(value, event.target.checked)}
