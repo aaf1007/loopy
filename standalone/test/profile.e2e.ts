@@ -1,0 +1,73 @@
+import * as NodeAssert from "node:assert/strict";
+import * as NodeTest from "node:test";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+import * as NodeOS from "node:os";
+import { proof, startApp } from "./desktop.ts";
+
+NodeTest.test(
+  "a fresh profile can manage bots, isolate drafts and restart offline",
+  { timeout: 60_000 },
+  async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "loopy-bots-profile-"));
+    try {
+      const app = await startApp(root);
+      const { page } = app;
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      try {
+        await proof(page, "welcome");
+        await page.locator("footer textarea").fill("Keep this draft with Loopy.");
+        await button("New bot").click();
+        await page.getByLabel("Name", { exact: true }).fill("Fern");
+        await button("Clover").click();
+        await page.getByLabel("Private notes").fill("A private note");
+        await proof(page, "new-bot");
+        await button("Save bot").click();
+        await page.getByRole("heading", { name: "Work with Fern" }).waitFor();
+        NodeAssert.equal(await page.locator("footer textarea").inputValue(), "");
+        await page.getByRole("button", { name: /Loopy Personal assistant/ }).click();
+        await page.getByRole("heading", { name: "Hi, I’m Loopy." }).waitFor();
+        NodeAssert.equal(
+          await page.locator("footer textarea").inputValue(),
+          "Keep this draft with Loopy.",
+        );
+        await button("Review task for T3").click();
+        await page.getByLabel("MCP URL").fill("https://example.com/invalid?token=no");
+        await button("Connect in browser").click();
+        await page.getByRole("alert").waitFor();
+        await button("Close").click();
+        await button("Settings").click();
+        await page.getByLabel("Appearance").selectOption("light");
+        await button("Close").click();
+        await app.resize([390, 600]);
+        await button("Show bots").waitFor();
+        await proof(page, "narrow");
+        await button("Show bots").click();
+        await page.getByRole("button", { name: /Fern New conversation/ }).click();
+        await page.locator(".identity").click();
+        await page.getByLabel("Private notes").waitFor();
+        await proof(page, "narrow-bot");
+        await button("Close").click();
+      } finally {
+        await app.close();
+      }
+      const next = await startApp(root);
+      try {
+        await next.page.locator(".theme-light").waitFor();
+        await next.page.getByRole("heading", { name: "Work with Fern" }).waitFor();
+        await next.page.locator(".identity").click();
+        NodeAssert.equal(
+          await next.page.getByLabel("Private notes").inputValue(),
+          "A private note",
+        );
+        await next.page.getByRole("button", { name: "Delete bot" }).click();
+        await next.page.getByRole("dialog").getByRole("button", { name: "Delete bot" }).click();
+        await next.page.getByRole("heading", { name: "Hi, I’m Loopy." }).waitFor();
+      } finally {
+        await next.close();
+      }
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  },
+);
