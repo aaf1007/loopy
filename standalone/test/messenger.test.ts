@@ -212,3 +212,29 @@ NodeTest.test("subscription T3 drafts use one message and only create a proposal
   NodeAssert.equal(library.data.messages.at(-1)?.proposal?.title, "Export");
   NodeAssert.equal(library.data.pending.length, 0);
 });
+
+NodeTest.test(
+  "an abandoned subscription request and its file never ride along on a later turn",
+  async (t) => {
+    const requests: string[] = [];
+    const { service, library } = setup(t, undefined, async (_, body) => {
+      requests.push(body);
+      if (requests.length === 1) throw new Error("Signed out");
+      return "Done";
+    });
+    library.saveBot({ ...library.bot("loopy"), subscription });
+    await NodeAssert.rejects(
+      service.run({
+        ...chat,
+        subscription,
+        text: "Abandoned",
+        brief: { name: "private.txt", text: "SECRET" },
+      }),
+      /Signed out/,
+    );
+    await service.run({ ...chat, subscription, text: "New question" });
+    await service.run({ ...chat, subscription, text: "Follow-up" });
+    NodeAssert.doesNotMatch(requests.slice(1).join(" "), /SECRET|Abandoned/);
+    NodeAssert.match(requests[2]!, /New question.*Done.*Follow-up/);
+  },
+);

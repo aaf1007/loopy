@@ -424,7 +424,15 @@ export function SavedReplies({
   );
 }
 
-function LocalMessage({ message, actions }: { message: PrivateMessage; actions: ChatActions }) {
+function LocalMessage({
+  message,
+  actions,
+  interrupted,
+}: {
+  message: PrivateMessage;
+  actions: ChatActions;
+  interrupted: boolean;
+}) {
   const [viewing, setViewing] = useState(false);
   return (
     <div className="local-message">
@@ -446,6 +454,7 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
           <span className="truncate">{message.brief.name}</span>
         </button>
       )}
+      {interrupted && <span className="file-label">No reply · Excluded from later messages</span>}
       {viewing && message.brief && (
         <Dialog title={message.brief.name} close={() => setViewing(false)}>
           <pre className="file-text">{message.brief.text}</pre>
@@ -655,7 +664,14 @@ export function Conversation({
             <>
               {events.map((item) =>
                 "role" in item ? (
-                  <LocalMessage key={item.id} message={item} actions={actions} />
+                  <LocalMessage
+                    key={item.id}
+                    message={item}
+                    actions={actions}
+                    interrupted={
+                      !!item.unanswered && (reply === undefined || item !== messages.at(-1))
+                    }
+                  />
                 ) : "task" in item ? (
                   <PendingCard
                     key={item.id}

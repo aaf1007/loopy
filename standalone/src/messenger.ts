@@ -306,7 +306,12 @@ export class Messenger {
         lastMessage.brief?.name === command.brief?.name &&
         lastMessage.brief?.text === command.brief?.text;
       if (!retry) {
-        this.#library.message(botId, "user", text, { chatId, brief: command.brief, engine });
+        this.#library.message(botId, "user", text, {
+          chatId,
+          brief: command.brief,
+          engine,
+          unanswered: true,
+        });
         this.#emit();
       }
       let last = 0;

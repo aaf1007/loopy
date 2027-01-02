@@ -39,6 +39,7 @@ export type Chat = z.infer<typeof Chat>;
 const PrivateMessage = z.object({
   chatId: Id.optional(),
   engine: Engine.optional(),
+  unanswered: z.literal(true).optional(),
   proposal: Proposal.optional(),
   brief: Brief.optional(),
   document: Document.optional(),

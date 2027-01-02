@@ -11,7 +11,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { engineNames } from "../engine.ts";
+import { engineNames, type Engine } from "../engine.ts";
 import { readBrief, type Brief } from "../brief.ts";
 import { activeChat } from "../chats.ts";
 import type { Bot, Link, Snapshot } from "../domain.ts";
@@ -26,6 +26,7 @@ export interface Draft {
   brief?: Brief;
   mode?: "draft" | "private";
   requestId?: string;
+  destination?: Engine | "ollama";
 }
 
 interface Props {
@@ -45,6 +46,9 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   const chatId = activeChat(state.local, bot.id)?.id;
   const { text, brief, mode, requestId } = draft;
+  const destination = bot.subscription?.engine ?? "ollama";
+  const changed = !link && draft.destination && draft.destination !== destination;
+  const recipient = bot.subscription ? engineNames[bot.subscription.engine] : "Ollama";
   const feed = link && state.feeds[link.id];
   const thread = feed?.thread;
   const disabled =
@@ -60,7 +64,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
   const label = link ? "Message T3" : mode === "draft" ? "Draft task" : "Message " + bot.name;
 
   async function submit() {
-    if (disabled || reading || sending || answering || !text.trim()) return;
+    if (changed || disabled || reading || sending || answering || !text.trim()) return;
     input.current?.focus();
     actions.warn("");
     setSending(true);
@@ -157,6 +161,15 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
           <X />
         </button>
       )}
+      {changed && (
+        <div className="draft-change">
+          <span>
+            This draft started with{" "}
+            {draft.destination === "ollama" ? "Ollama" : engineNames[draft.destination!]}.
+          </span>
+          <button onClick={() => update({ destination })}>Use draft with {recipient}</button>
+        </div>
+      )}
       {brief && (
         <button
           aria-label="Remove attachment"
@@ -165,7 +178,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
         >
           <Paperclip />
           <span className="truncate">{brief.name}</span> ·{" "}
-          {bot.subscription ? engineNames[bot.subscription.engine] : "Local only"} <X />
+          {changed ? "Review" : bot.subscription ? recipient : "Local only"} <X />
         </button>
       )}
       <div className="composer">
@@ -283,7 +296,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
             className="send"
             data-tip={label}
             aria-label={label}
-            disabled={sending || reading || !!disabled || !text.trim()}
+            disabled={!!changed || sending || reading || !!disabled || !text.trim()}
             onClick={() => void submit()}
           >
             <ArrowUp />

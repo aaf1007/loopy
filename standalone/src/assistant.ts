@@ -75,7 +75,12 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
   const messages = [];
   let remaining = 18_000;
   for (const item of history
-    .filter((item) => item.botId === bot.id && item.engine === bot.subscription?.engine)
+    .filter(
+      (item) =>
+        item.botId === bot.id &&
+        item.engine === bot.subscription?.engine &&
+        (!item.unanswered || item === history.at(-1)),
+    )
     .slice(intent === "draft" ? -1 : -24)
     .reverse()) {
     let content = item.text;

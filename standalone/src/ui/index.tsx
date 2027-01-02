@@ -108,7 +108,12 @@ function App({ state }: { state: Snapshot }) {
     setDrafts((previous) => {
       const current = previous[id] ?? { text: "" };
       if (restore && (current.text || current.brief || current.mode)) return previous;
-      return { ...previous, [id]: { ...current, ...patch } };
+      const next = { ...current, ...patch };
+      next.destination =
+        next.text || next.brief
+          ? (next.destination ?? bot.subscription?.engine ?? "ollama")
+          : undefined;
+      return { ...previous, [id]: next };
     });
   }
   function close() {

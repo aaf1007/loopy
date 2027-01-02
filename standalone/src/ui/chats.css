@@ -125,3 +125,21 @@
 .saved-reply [data-tip]::after {
   right: 0;
 }
+
+.draft-change {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  margin: 0 10px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.draft-change button {
+  color: var(--accent);
+  font-weight: 550;
+  padding: 6px 0;
+}
+.draft-change button:hover {
+  text-decoration: underline;
+}

@@ -37,9 +37,14 @@ NodeTest.test(
       const picker = page.getByRole("button", { name: /^Chat model,/ });
       const input = page.locator("main footer textarea");
       try {
-        await button("Use ChatGPT or Claude").click();
+        await input.fill("Local unsent draft");
+        await picker.click();
+        await button("ChatGPT").click();
         await page.locator("#chat-model").selectOption("sample");
         await button("Use ChatGPT").click();
+        NodeAssert.ok(await page.locator("main button.send").isDisabled());
+        await button("Use draft with ChatGPT").click();
+        NodeAssert.equal(await input.inputValue(), "Local unsent draft");
         await button("Chat actions").click();
         await page.locator("#chat-file").setInputFiles({
           name: "plan.md",

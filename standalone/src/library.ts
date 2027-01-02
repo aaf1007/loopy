@@ -230,7 +230,7 @@ export class Library {
     text: string,
     details: Pick<
       PrivateMessage,
-      "chatId" | "proposal" | "brief" | "memory" | "engine" | "document"
+      "chatId" | "proposal" | "brief" | "memory" | "engine" | "document" | "unanswered"
     > = {},
   ) {
     const { chatId } = details;
@@ -251,7 +251,16 @@ export class Library {
               : chat,
           )
         : this.data.chats;
-    this.commit({ chats, messages: [...this.data.messages, message] });
+    const messages = [...this.data.messages];
+    if (role === "assistant") {
+      const index = messages.findLastIndex(inChat(botId, chatId));
+      const request = messages[index];
+      if (request?.unanswered && request.engine === details.engine) {
+        messages[index] = { ...request, unanswered: undefined };
+      }
+    }
+    messages.push(message);
+    this.commit({ chats, messages });
   }
 
   document(id: string) {
