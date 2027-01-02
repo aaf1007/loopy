@@ -138,3 +138,25 @@ NodeTest.test("a task follows its originating conversation through a switch and 
   reopened.deleteBot("bolt");
   NodeAssert.deepEqual(reopened.data.chats, []);
 });
+
+NodeTest.test(
+  "a reviewed suggestion can only start once, even with edits or a late receipt",
+  (t) => {
+    const file = fixture(t);
+    const library = new Library(file);
+    library.message("bolt", "assistant", "Review", task);
+    const id = library.data.messages[0]!.id;
+    NodeAssert.throws(() => library.begin("loopy", host, "Cue", task, undefined, id));
+    const first = library.begin("bolt", host, "Cue", task, undefined, id);
+    const retry = () =>
+      new Library(file).begin("bolt", host, "Cue", { ...task, message: "edited" }, undefined, id);
+    NodeAssert.throws(retry, /pending/);
+    NodeAssert.throws(() => library.dismissProposal("bolt", undefined, id), /pending/);
+    library.forgetPending(first.id);
+    const restarted = new Library(file);
+    const pending = restarted.begin("bolt", host, "Cue", task, undefined, id);
+    restarted.finish(pending, { projectId: "cue", threadId: "real" });
+    NodeAssert.equal(restarted.data.messages.length, 0);
+    NodeAssert.throws(retry, /no longer/);
+  },
+);

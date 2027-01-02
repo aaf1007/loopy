@@ -199,14 +199,31 @@ export class Library {
     this.commit({ chats, messages: [...this.data.messages, message] });
   }
 
+  private checkProposal(botId: string, chatId: string | undefined, id: string) {
+    const item = this.data.messages.find((message) => message.id === id);
+    if (!item?.proposal || !inChat(botId, chatId)(item)) {
+      throw new Problem("That suggestion is no longer available.");
+    }
+    if (this.data.pending.some((entry) => entry.proposalId === id)) {
+      throw new Problem("Check the pending task before trying again.");
+    }
+  }
+
+  dismissProposal(botId: string, chatId: string | undefined, id: string) {
+    this.checkProposal(botId, chatId, id);
+    this.commit({ messages: this.data.messages.filter((item) => item.id !== id) });
+  }
+
   begin(
     botId: string,
     host: Environment & { grantId: string },
     project: string,
     task: Task,
     chatId?: string,
+    proposalId?: string,
   ): PendingLaunch {
     this.checkChat(botId, chatId);
+    if (proposalId) this.checkProposal(botId, chatId, proposalId);
     if (
       this.data.pending.some(
         (entry) =>
@@ -217,6 +234,7 @@ export class Library {
     )
       throw new Problem("This request is already pending. Check its status before trying again.");
     const pending: PendingLaunch = {
+      ...(proposalId ? { proposalId } : {}),
       ...(chatId ? { chatId } : {}),
       id: NodeCrypto.randomUUID(),
       botId,
@@ -247,11 +265,7 @@ export class Library {
     const existing = this.data.links.find(
       (link) => link.environmentId === environmentId && link.threadId === target.threadId,
     );
-    if (existing) {
-      this.forgetPending(id);
-      return existing;
-    }
-    const link = {
+    const link = existing ?? {
       chatId: entry.chatId,
       id,
       botId,
@@ -263,7 +277,8 @@ export class Library {
       threadId: target.threadId,
     };
     this.commit({
-      links: [...this.data.links, link],
+      links: existing ? this.data.links : [...this.data.links, link],
+      messages: this.data.messages.filter((item) => item.id !== entry.proposalId),
       pending: this.data.pending.filter((item) => item.id !== id),
     });
     return link;
