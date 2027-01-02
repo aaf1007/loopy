@@ -4,6 +4,11 @@
 
 <h1 align="center">Loopy</h1>
 
+> [!IMPORTANT]
+> **Development is paused as of January 2, 2027.** Loopy, Preview, Labs and Loopy Bots are no longer receiving updates or security fixes. For an actively maintained coding workspace, use [T3 Code](https://github.com/pingdotgg/t3code).
+>
+> The [existing releases](https://github.com/aaf1007/loopy/releases) and documentation remain available for reference. The last [Loopy Bots 0.3 source snapshot](https://github.com/aaf1007/loopy/tree/archive/loopy-bots-0.3/standalone) is a standalone Mac prototype.
+
 <p align="center">
   <strong>Run coding agents in parallel and review their changes in one workspace.</strong>
 </p>
