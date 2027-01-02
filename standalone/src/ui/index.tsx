@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ChevronRight, MessageCircle, Monitor, PanelLeft, X } from "lucide-react";
 import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
+import { ChatModelDialog, modelLabel } from "./ChatModel.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { activeChat, inChat } from "../chats.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -12,11 +13,11 @@ import { Composer, type Draft } from "./Composer.tsx";
 import { type ChatActions, Conversation, SavedReplies } from "./Conversation.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { Tasks } from "./Tasks.tsx";
-import { Dialog, errorMessage, IconButton, previewLine, run, value } from "./shared.tsx";
+import { Dialog, errorMessage, IconButton, previewLine, run } from "./shared.tsx";
 import "./style.css";
 
 type Modal =
-  | { type: "connect" | "settings" | "apps" | "bookmarks" }
+  | { type: "connect" | "settings" | "apps" | "bookmarks" | "chat-model" | "subscription" }
   | { type: "bot"; bot?: Bot }
   | {
       type: "launch" | "attach";
@@ -143,6 +144,8 @@ function App({ state }: { state: Snapshot }) {
     },
     connect: () => open({ type: "connect" }),
     profile: () => open({ type: "bot", bot }),
+    model: () => open({ type: "chat-model" }),
+    subscription: () => open({ type: "subscription" }),
     bookmarks: () => open({ type: "bookmarks" }),
     choose: (botId, linkId) => {
       setSidebar(false);
@@ -159,7 +162,7 @@ function App({ state }: { state: Snapshot }) {
   }
   const disconnect = () =>
     actions.confirm(
-      "Remove this Mac’s thread links, pending requests and T3 model preferences? T3 keeps your threads and running tasks. Your private chats stay here.",
+      "Remove this Mac’s thread links, pending requests and T3 model preferences? T3 keeps your threads and running tasks. Loopy keeps your bot chats.",
       () => run({ type: "disconnect" }),
       "Disconnect",
     );
@@ -226,6 +229,14 @@ function App({ state }: { state: Snapshot }) {
         </Dialog>
       );
     }
+    if (modal.type === "chat-model" || modal.type === "subscription")
+      return (
+        <ChatModelDialog
+          bot={bot}
+          close={close}
+          suggest={modal.type === "subscription" ? "codex" : undefined}
+        />
+      );
     if (modal.type === "bot") {
       const target = modal.bot;
       return (
@@ -234,7 +245,6 @@ function App({ state }: { state: Snapshot }) {
             state={state}
             bot={target}
             canDelete={!!target && local.bots.length > 1}
-            loadModels={async () => value(await window.loopy.models())}
             onSave={async (next) => {
               await run({ type: "saveBot", bot: next });
               close();
@@ -244,7 +254,7 @@ function App({ state }: { state: Snapshot }) {
               actions.confirm(
                 "Delete " +
                   target.name +
-                  " and its private messages, notes and thread links? The threads remain in T3.",
+                  " and its messages, notes and thread links? The threads remain in T3.",
                 async () => {
                   await run({ type: "deleteBot", botId: target.id });
                   clearDraft(target.id);
@@ -279,16 +289,19 @@ function App({ state }: { state: Snapshot }) {
               </span>
               <ChevronRight />
             </button>
-            <button className="thread-result" onClick={actions.profile}>
+            <button className="thread-result" onClick={actions.model}>
               <MessageCircle />
               <span>
-                Ollama<small>{bot.model || "Automatic on this Mac"}</small>
+                Chat models
+                <small>
+                  {bot.name} · {modelLabel(bot)}
+                </small>
               </span>
               <ChevronRight />
             </button>
             <p className="hint">
-              Chats, notes and attached text stay on this Mac. T3 receives the tasks you start and
-              replies you send to a linked thread.
+              Use ChatGPT through Codex, Claude Code or local Ollama for your bot. T3 receives only
+              the tasks and replies you send it.
             </p>
           </div>
         </Dialog>
@@ -333,12 +346,15 @@ function App({ state }: { state: Snapshot }) {
             <button className="secondary" onClick={actions.connect}>
               T3 connection
             </button>
+            <button className="secondary" onClick={actions.model}>
+              Chat model · {modelLabel(bot)}
+            </button>
             <button className="secondary" onClick={actions.profile}>
               Edit {bot.name}
             </button>
             <p className="hint">
-              Bot profiles, notes and private messages are saved on this Mac. Linked conversations
-              are loaded from T3.
+              Chats are saved on this Mac. Your chosen provider processes your messages. Linked
+              threads live in T3.
             </p>
             <button
               className="danger"
@@ -349,11 +365,11 @@ function App({ state }: { state: Snapshot }) {
                     bot.name +
                     "? Saved replies in this conversation will also be removed. Notes and T3 threads will stay.",
                   () => run({ type: "clear", botId: bot.id, chatId }),
-                  "Clear private chat",
+                  "Clear chat",
                 )
               }
             >
-              Clear private chat with {bot.name}
+              Clear chat with {bot.name}
             </button>
           </div>
         </Dialog>

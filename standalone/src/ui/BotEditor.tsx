@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Avatar } from "./Avatar.tsx";
+import { useChatModel } from "./ChatModel.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import "./bots.css";
 import type { Avatar as AvatarFace, Bot, Snapshot } from "../domain.ts";
@@ -12,40 +13,22 @@ type Props = {
   canDelete: boolean;
   onSave: (bot: Bot) => Promise<void>;
   onDelete: () => void;
-  loadModels: () => Promise<string[]>;
 };
 
-export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels }: Props) {
+export function BotEditor({ bot, state, canDelete, onSave, onDelete }: Props) {
   const [name, setName] = useState(bot?.name ?? "");
   const [face, setFace] = useState<AvatarFace>(bot?.avatar ?? "Sunny");
   const [instructions, setInstructions] = useState(bot?.instructions ?? "");
   const [notes, setNotes] = useState(bot?.notes ?? "");
-  const [model, setModel] = useState(bot?.model ?? "");
+  const { fields, settings, ready } = useChatModel(bot);
+  const canSave = ready || settings.subscription === bot?.subscription;
   const [codingModel, setCodingModel] = useState(bot?.codingModel);
-  const [models, setModels] = useState<string[]>([]);
-  const [modelError, setModelError] = useState("");
-  const [loadingModels, setLoadingModels] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  async function refreshModels() {
-    setLoadingModels(true);
-    setModelError("");
-    try {
-      const list = await loadModels();
-      setModels(list);
-      if (!list.length)
-        setModelError("No local models found. Install one in Ollama and try again.");
-    } catch (error) {
-      setModelError(error instanceof Error ? error.message : "Could not load local models.");
-    } finally {
-      setLoadingModels(false);
-    }
-  }
-
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !canSave) return;
     setSaving(true);
     setError("");
     try {
@@ -55,8 +38,7 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
         avatar: face,
         instructions,
         notes,
-        model: model || null,
-        subscription: bot?.subscription,
+        ...settings,
         codingModel,
       });
     } catch (failure) {
@@ -117,56 +99,13 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
           onChange={(event) => setNotes(event.target.value)}
           maxLength={6000}
           rows={2}
-          placeholder="Only used in private replies on this Mac"
+          placeholder="Preferences and details for this bot"
         />
       </label>
 
       <div className="stack bot-field">
-        <label htmlFor="bot-model">Local Ollama model</label>
-        <select
-          id="bot-model"
-          className="bot-input"
-          value={model}
-          onChange={(event) => setModel(event.target.value)}
-        >
-          <option value="">Automatic on this Mac</option>
-          {bot?.model && !models.includes(bot.model) && (
-            <option value={bot.model}>{bot.model}</option>
-          )}
-          {models.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-        <p className="muted bot-hint">
-          Loopy uses an installed local chat model by default. Choose one here to use it for every
-          chat with this bot.
-        </p>
-        <div className="actions bot-model-actions">
-          <button
-            className="secondary"
-            type="button"
-            onClick={refreshModels}
-            disabled={loadingModels}
-          >
-            {loadingModels
-              ? "Checking…"
-              : models.length
-                ? "Refresh local models"
-                : "Find local models"}
-          </button>
-          {models.length > 0 && (
-            <span role="status" className="hint">
-              {models.length} available
-            </span>
-          )}
-        </div>
-        {modelError && (
-          <p className="bot-error" role="status">
-            {modelError}
-          </p>
-        )}
+        <span>Chat model</span>
+        {fields}
       </div>
 
       {state.host.state === "connected" && state.host.canWrite && (
@@ -186,7 +125,7 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete, loadModels 
             Delete bot
           </button>
         )}
-        <button className="primary" type="submit" disabled={saving || !name.trim()}>
+        <button className="primary" type="submit" disabled={saving || !canSave || !name.trim()}>
           {saving ? "Saving…" : "Save bot"}
         </button>
       </div>

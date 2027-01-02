@@ -16,6 +16,7 @@ import { readBrief, type Brief } from "../brief.ts";
 import { activeChat } from "../chats.ts";
 import type { Bot, Link, Snapshot } from "../domain.ts";
 import { isWorking } from "../t3/thread.ts";
+import { ModelButton } from "./ChatModel.tsx";
 import { Avatar } from "./Avatar.tsx";
 import type { ChatActions } from "./Conversation.tsx";
 import { errorMessage, IconButton, run } from "./shared.tsx";
@@ -289,6 +290,11 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
           </button>
         )}
       </div>
+      {!link && (
+        <div className="chat-tools">
+          <ModelButton bot={bot} open={actions.model} />
+        </div>
+      )}
       {link && <div className="composer-note">Replies go to this T3 thread</div>}
       {mode === "draft" && (
         <div className="composer-note">Only this message is used for the draft</div>

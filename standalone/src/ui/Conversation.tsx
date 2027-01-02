@@ -36,6 +36,8 @@ export interface ChatActions {
   attach: () => void;
   connect: () => void;
   profile: () => void;
+  model: () => void;
+  subscription: () => void;
   bookmarks: () => void;
   choose: (botId: string, linkId: string | null) => void;
   warn: (message: string) => void;
@@ -297,13 +299,26 @@ const starters: Record<string, [string, string]> = {
   clover: ["Quiz me", "Quiz me on "],
 };
 
-function Welcome({ bot, start }: { bot: Bot; start?: (text: string) => void }) {
+function Welcome({
+  bot,
+  model,
+  start,
+}: {
+  bot: Bot;
+  model: () => void;
+  start?: (text: string) => void;
+}) {
   const [label, text] = starters[bot.id] ?? ["Brainstorm", "Give me three ideas for "];
   return (
     <div className="welcome">
       <Bubble mine={false} text={"Hi, I’m " + bot.name + ". What can I help you with today?"} />
       {start && (
         <div className="suggestions">
+          {!bot.subscription && !bot.model && (
+            <button className="review" onClick={model}>
+              Use ChatGPT or Claude
+            </button>
+          )}
           <button onClick={() => start(text)}>{label}</button>
           <button onClick={() => start("Remember that ")}>Remember something</button>
           <button onClick={() => document.getElementById("chat-file")?.click()}>
@@ -612,7 +627,7 @@ export function Conversation({
           {link ? (
             <ThreadChat link={link} feed={feed} state={state} actions={actions} />
           ) : empty ? (
-            <Welcome bot={bot} start={start} />
+            <Welcome bot={bot} model={actions.subscription} start={start} />
           ) : (
             <>
               {events.map((item) =>

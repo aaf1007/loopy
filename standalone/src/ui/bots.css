@@ -87,3 +87,81 @@
 .bot-editor-actions .primary {
   margin-left: auto;
 }
+
+.engines {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--sidebar);
+}
+.engines button {
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 34px;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.engines button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.engines button:hover,
+.chat-model:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.check-account,
+.chat-tools,
+.share-notes,
+.check-account > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.check-account {
+  justify-content: space-between;
+  min-height: 34px;
+}
+.check-account button {
+  flex: none;
+  font-size: 12px;
+  min-height: 30px;
+  color: var(--accent);
+}
+.check-account > span svg {
+  color: var(--green);
+}
+.check-account svg,
+.chat-model svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.chat-tools {
+  justify-content: space-between;
+  margin: 5px 4px -7px;
+}
+.chat-model {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 12px;
+}
+.share-notes {
+  margin: 5px 0 0;
+  cursor: pointer;
+}
+@media (max-width: 420px) {
+  .engines button {
+    font-size: 12px;
+  }
+  .check-account {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0;
+  }
+}
