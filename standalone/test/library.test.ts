@@ -101,7 +101,7 @@ NodeTest.test("opening an older profile leaves its main chat intact for the prev
   const library = new Library(file, original);
   NodeAssert.deepEqual(library.data.chats, []);
   const chat = library.newChat("loopy");
-  library.message("loopy", "user", "Caption  export\nnotes", undefined, chat.id);
+  library.message("loopy", "user", "Caption  export\nnotes", { chatId: chat.id });
   library.newChat("bolt");
   const reopened = new Library(file, original);
   NodeAssert.equal(
@@ -112,7 +112,7 @@ NodeTest.test("opening an older profile leaves its main chat intact for the prev
   NodeAssert.equal(reopened.data.messages[1]?.chatId, chat.id);
   NodeAssert.equal(NodeFS.readFileSync(original, "utf8"), JSON.stringify(previous));
   NodeAssert.throws(() => reopened.openChat("bolt", chat.id));
-  NodeAssert.throws(() => reopened.message("bolt", "user", "wrong owner", undefined, chat.id));
+  NodeAssert.throws(() => reopened.message("bolt", "user", "wrong owner", { chatId: chat.id }));
   reopened.clear("loopy", chat.id);
   NodeAssert.deepEqual(
     reopened.data.messages.map((item) => item.text),
@@ -144,7 +144,7 @@ NodeTest.test(
   (t) => {
     const file = fixture(t);
     const library = new Library(file);
-    library.message("bolt", "assistant", "Review", task);
+    library.message("bolt", "assistant", "Review", { proposal: task });
     const id = library.data.messages[0]!.id;
     NodeAssert.throws(() => library.begin("loopy", host, "Cue", task, undefined, id));
     const first = library.begin("bolt", host, "Cue", task, undefined, id);

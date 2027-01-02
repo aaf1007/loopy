@@ -175,18 +175,17 @@ export class Library {
     botId: string,
     role: PrivateMessage["role"],
     text: string,
-    proposal?: PrivateMessage["proposal"],
-    chatId?: string,
+    details: Pick<PrivateMessage, "chatId" | "proposal" | "brief" | "memory"> = {},
   ) {
+    const { chatId } = details;
     this.checkChat(botId, chatId);
     const message = {
-      chatId,
+      ...details,
       id: NodeCrypto.randomUUID(),
       createdAt: Date.now(),
       botId,
       role,
       text,
-      proposal,
     };
     const chats =
       chatId && role === "user"
@@ -197,6 +196,14 @@ export class Library {
           )
         : this.data.chats;
     this.commit({ chats, messages: [...this.data.messages, message] });
+  }
+
+  remember(botId: string, note: string) {
+    const bot = this.bot(botId);
+    if (bot.notes.split("\n").includes(note)) return;
+    const notes = [bot.notes.trim(), note].filter(Boolean).join("\n");
+    if (notes.length > 6000) throw new Problem("Make room in this bot’s notes first.");
+    this.saveBot({ ...bot, notes });
   }
 
   private checkProposal(botId: string, chatId: string | undefined, id: string) {
