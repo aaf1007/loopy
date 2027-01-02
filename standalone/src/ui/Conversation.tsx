@@ -27,6 +27,7 @@ import type {
 } from "../domain.ts";
 import { isFileMessage, type FileMessage } from "../documents.ts";
 import { activeChat, inChat } from "../chats.ts";
+import { engineNames } from "../engine.ts";
 import { isWorking, threadState } from "../t3/thread.ts";
 import { Question } from "./Question.tsx";
 import { clock, Dialog, errorMessage, IconButton, run } from "./shared.tsx";
@@ -295,11 +296,27 @@ function PendingCard({
   );
 }
 
-const starters: Record<string, [string, string]> = {
-  loopy: ["Plan my day", "Help me plan my day. I need to "],
-  bolt: ["Fix a bug", "Fix the bug where "],
-  scout: ["Plan a trip", "Help me plan a day in "],
-  clover: ["Quiz me", "Quiz me on "],
+const starters: Record<string, [label: string, prompt: string, greeting: string]> = {
+  loopy: [
+    "Plan my day",
+    "Help me plan my day. I need to ",
+    "What’s on your plate today? Send me a rough list and I’ll help you prioritize.",
+  ],
+  bolt: [
+    "Fix a bug",
+    "Fix the bug where ",
+    "What are you building? I can turn a bug report into a task for you to review before it goes to T3.",
+  ],
+  scout: [
+    "Plan a trip",
+    "Help me plan a day in ",
+    "Where are you headed? I can turn your trip notes into an itinerary you can save.",
+  ],
+  clover: [
+    "Quiz me",
+    "Quiz me on ",
+    "What are you studying? I’ll quiz you one question at a time.",
+  ],
 };
 
 function Welcome({
@@ -311,10 +328,14 @@ function Welcome({
   model: () => void;
   start?: (text: string) => void;
 }) {
-  const [label, text] = starters[bot.id] ?? ["Brainstorm", "Give me three ideas for "];
+  const [label, text, greeting] = starters[bot.id] ?? [
+    "Brainstorm",
+    "Give me three ideas for ",
+    "Hi, I’m " + bot.name + ". What can I help you with today?",
+  ];
   return (
     <div className="welcome">
-      <Bubble mine={false} text={"Hi, I’m " + bot.name + ". What can I help you with today?"} />
+      <Bubble mine={false} text={greeting} raw />
       {start && (
         <div className="suggestions">
           {!bot.subscription && !bot.model && (
@@ -621,6 +642,9 @@ export function Conversation({
   const messages = state.local.messages.filter(
     (item) => belongs(item) && !pending.some((entry) => entry.proposalId === item.id),
   );
+  const lastReply = messages.findLast(
+    (item) => item.role === "assistant" && !item.memory && !item.proposal,
+  );
   const eventTime = (item: Link | PrivateMessage | PendingLaunch) =>
     "threadId" in item && item.delivery ? item.delivery.at : item.createdAt;
   const events = [...messages, ...state.local.links.filter(belongs), ...pending].sort(
@@ -683,6 +707,15 @@ export function Conversation({
                   <TaskUpdate key={item.id} link={item} actions={actions} state={state} />
                 ),
               )}
+              {reply === undefined &&
+                lastReply &&
+                lastReply.engine !== bot.subscription?.engine && (
+                  <p className="center-note">
+                    {bot.subscription ? engineNames[bot.subscription.engine] : "Ollama"} won’t
+                    receive your earlier{" "}
+                    {lastReply.engine ? engineNames[lastReply.engine] : "Ollama"} messages.
+                  </p>
+                )}
               {reply !== undefined && <Bubble text={reply || "Thinking…"} raw mine={false} />}
             </>
           )}

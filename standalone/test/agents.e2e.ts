@@ -50,7 +50,12 @@ NodeTest.test(
         await button("ChatGPT").click();
         await page.locator("#chat-model").selectOption("sample");
         await button("Use ChatGPT").click();
+        await button("Chat model, ChatGPT · Sample").waitFor();
+        await button("Use draft with ChatGPT").waitFor();
         NodeAssert.ok(await page.locator("main button.send").isDisabled());
+        await input.press("Enter");
+        NodeAssert.equal(await input.inputValue(), "Local unsent draft");
+        await NodeAssert.rejects(NodeFSP.stat(home + "/codex.request"));
         await button("Use draft with ChatGPT").click();
         NodeAssert.equal(await input.inputValue(), "Local unsent draft");
         await button("Chat actions").click();
@@ -66,9 +71,12 @@ NodeTest.test(
         await picker.click();
         await button("Claude Code").click();
         await button("Use Claude Code").click();
+        const boundary = page.getByText("Claude Code won’t receive your earlier ChatGPT messages.");
+        await boundary.waitFor();
         await input.fill("Suggest an outing.");
         await input.press("Enter");
         await page.locator("main .local-message").getByText("An afternoon visit").waitFor();
+        NodeAssert.equal(await boundary.count(), 0);
         const request = await NodeFSP.readFile(home + "/claude.request", "utf8");
         NodeAssert.doesNotMatch(request, /FOR CODEX ONLY|short walk/);
         await NodeFSP.writeFile(home + "/declined", "");
@@ -86,6 +94,7 @@ NodeTest.test(
         await picker.click();
         await button("ChatGPT").click();
         await button("Use ChatGPT").click();
+        await button("Chat model, ChatGPT · Default").waitFor();
         await NodeFSP.writeFile(home + "/expired", "");
         await input.fill("Do not lose this");
         await input.press("Enter");
@@ -126,6 +135,13 @@ NodeTest.test("login is explicit and cancellable, then refreshes the installed a
       await app.page.getByText("Signed in through Codex").waitFor();
       await button("Use ChatGPT").click();
       await app.page.getByRole("button", { name: /^Chat model, ChatGPT/ }).waitFor();
+      await button("Conversations with Loopy").click();
+      await button("Bot settings").click();
+      await app.page.getByLabel("Private notes").waitFor();
+      await app.page.getByRole("checkbox").check();
+      await app.page.getByLabel("Notes shared with ChatGPT").waitFor();
+      await app.page.getByRole("checkbox").uncheck();
+      await app.page.getByLabel("Private notes").waitFor();
       await NodeAssert.rejects(NodeFSP.stat(home + "/codex.request"));
     } finally {
       await app.close();

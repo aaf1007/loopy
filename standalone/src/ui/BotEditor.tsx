@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { engineNames } from "../engine.ts";
 import { Avatar } from "./Avatar.tsx";
 import { useChatModel } from "./ChatModel.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -92,7 +93,11 @@ export function BotEditor({ bot, state, canDelete, onSave, onDelete }: Props) {
         />
       </label>
       <label className="stack bot-field">
-        <span>Private notes</span>
+        <span>
+          {settings.subscription?.shareNotes
+            ? "Notes shared with " + engineNames[settings.subscription.engine]
+            : "Private notes"}
+        </span>
         <textarea
           className="bot-input bot-textarea"
           value={notes}
