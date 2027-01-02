@@ -10,6 +10,8 @@ import {
   type Thread,
 } from "./t3/thread.ts";
 
+const previewLimit = 1200;
+
 type Source = Pick<T3, "read" | "wait" | "question">;
 type Listener = {
   update: () => void;
@@ -77,7 +79,7 @@ export class Watch {
     const last = before.messages.at(-1);
     // T3 edits the final item in place while a reply streams.
     const options = !this.#focused
-      ? { limit: 4, maxCharsPerItem: 1200 }
+      ? { limit: 4, maxCharsPerItem: previewLimit }
       : last
         ? { afterPosition: last.position - 1 }
         : {};
@@ -103,9 +105,12 @@ export class Watch {
           item.type === "assistant_message" &&
           item.text?.trim(),
       );
-      const preview =
-        reply?.text?.trim().slice(0, 380) ??
-        (!rolledBack && before.thread?.latestRunId === thread.latestRunId ? before.preview : "");
+      const sameRun = !rolledBack && before.thread?.latestRunId === thread.latestRunId;
+      const text = reply?.text?.trim();
+      const preview = text?.slice(0, previewLimit) ?? (sameRun ? before.preview : "");
+      const previewTruncated = text
+        ? reply?.textTruncated || text.length > previewLimit
+        : sameRun && !!before.previewTruncated;
       const current = this.feed;
       const tail = current.messages.at(-1);
       const messages = !this.#focused
@@ -129,6 +134,7 @@ export class Watch {
         question,
         messages,
         preview,
+        previewTruncated,
         openURL: threadURL(this.link.environmentId, this.link.threadId, thread.link),
         earlier:
           this.#focused && (tail && !rolledBack ? current.earlier : page.earlierPosition != null),
@@ -142,6 +148,7 @@ export class Watch {
         before.thread?.status !== thread.status ||
         before.thread?.latestRunId !== thread.latestRunId ||
         before.preview !== preview ||
+        !!before.previewTruncated !== previewTruncated ||
         before.question !== question ||
         before.error ||
         before.messages.length !== messages.length ||

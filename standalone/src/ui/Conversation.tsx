@@ -207,7 +207,13 @@ function TaskUpdate({
   return (
     <article className="task-update">
       {preview ? (
-        <Bubble mine={false} text={preview} date={link.delivery?.at} />
+        <Bubble mine={false} text={preview} date={link.delivery?.at}>
+          {feed?.previewTruncated && !selected && (
+            <button className="expand" onClick={() => actions.choose(link.botId, link.id)}>
+              Read full reply <ChevronRight />
+            </button>
+          )}
+        </Bubble>
       ) : (
         working && <Bubble mine={false} text="T3 is working on it. I’ll keep you posted here." />
       )}

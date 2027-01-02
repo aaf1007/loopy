@@ -692,7 +692,8 @@ main .composer {
   border-radius: 5px;
 }
 .prose pre {
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   max-width: 100%;
   overflow-x: auto;
   padding: 12px;
@@ -734,6 +735,10 @@ main .composer {
 }
 .expand {
   margin-top: 6px;
+}
+.expand svg {
+  width: 14px;
+  height: 14px;
 }
 .jump.icon {
   position: absolute;
