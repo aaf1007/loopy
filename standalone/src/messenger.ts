@@ -374,6 +374,9 @@ export class Messenger {
         }
         break;
       }
+      case "bookmark":
+        library.bookmark(command.botId, command.chatId, command.messageId, command.saved);
+        break;
       case "dismissProposal":
         library.dismissProposal(command.botId, command.chatId, command.proposalId);
         break;

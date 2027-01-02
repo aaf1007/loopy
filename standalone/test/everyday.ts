@@ -38,8 +38,28 @@ NodeTest.test("a local model can work from a private brief before T3 is connecte
   await proof(page, "everyday");
   NodeAssert.match(await page.locator(".local-message .prose").innerText(), /207/);
   NodeAssert.equal(await page.locator(".draft-card, .task-card").count(), 0);
+  await btn("Demo notes.md").click();
+  await page
+    .getByRole("dialog")
+    .getByText(/Room 207/)
+    .waitFor();
+  await btn("Close").click();
+  await page.locator(".local-message .prose").hover();
+  await btn("Save reply").click();
+  await btn("Saved").waitFor();
   await btn("Conversations with Loopy").click();
   await btn("Main chat").click();
   await remembered.waitFor();
   NodeAssert.equal(await page.locator(".file-label").count(), 0);
+  await btn("Conversations with Loopy").click();
+  await btn("Saved replies").click();
+  const saved = page.getByRole("dialog");
+  await saved.getByText(/207/).waitFor();
+  await proof(page, "saved");
+  await saved.getByRole("button", { name: /What room/ }).click();
+  await btn("Saved").click();
+  await saved.getByRole("button", { name: "Remove from saved replies" }).click();
+  await saved.getByText(/Use the bookmark/).waitFor();
+  await btn("Close").click();
+  NodeAssert.equal(await page.locator(".file-label").count(), 1);
 });

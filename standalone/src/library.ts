@@ -251,6 +251,17 @@ export class Library {
     this.commit({ chats, messages: [...this.data.messages, message] });
   }
 
+  bookmark(botId: string, chatId: string | undefined, messageId: string, saved: boolean) {
+    const messages = this.data.messages;
+    const index = messages.findIndex(
+      (item) => item.id === messageId && inChat(botId, chatId)(item),
+    );
+    const message = messages[index];
+    if (!message || message.role !== "assistant" || message.proposal)
+      throw new Problem("This reply is no longer available.");
+    this.commit({ messages: messages.with(index, { ...message, saved }) });
+  }
+
   remember(botId: string, note: string) {
     const bot = this.bot(botId);
     if (bot.notes.split("\n").includes(note)) return;
