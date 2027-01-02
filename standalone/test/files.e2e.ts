@@ -55,3 +55,56 @@ NodeTest.test("open and export a specific revision without losing a draft", asyn
     }
   });
 });
+
+NodeTest.test(
+  "bot details collect versions across chats and leave the current draft in place",
+  async () => {
+    await inScratch(async (root) => {
+      await NodeFSP.mkdir(root + "/profile");
+      const library = new Library(root + "/profile/chats-v3.json");
+      const bot = library.bot("scout");
+      library.choose(bot.id, null);
+      library.remember(bot.id, "I prefer short walks.");
+      library.message("bolt", "assistant", "Another bot", {
+        document: { name: "Another.md", text: "Hidden" },
+      });
+      const chat = library.newChat(bot.id);
+      library.message(bot.id, "user", "A Friday outing", { chatId: chat.id });
+      for (const text of ["Before", "After"]) {
+        library.message(bot.id, "assistant", "A plan", {
+          chatId: chat.id,
+          document: { name: "Friday.md", text },
+        });
+      }
+      library.openChat(bot.id);
+      const test = await startApp(root);
+      const { page } = test;
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const input = page.locator("main footer textarea");
+      const panel = page.getByRole("region", { name: "Bot details" });
+      try {
+        await input.fill("Keep this draft");
+        await button("Bot details").click();
+        await panel.getByText("I prefer short walks.").waitFor();
+        NodeAssert.equal(await panel.getByText("Another.md").count(), 0);
+        await panel.getByText(/2 versions/).waitFor();
+        await panel.getByText("Friday.md").click();
+        await page.locator(".document-body").getByText("After").waitFor();
+        await button("Close").click();
+        await test.resize([390, 600]);
+        await page.locator("main[inert]").waitFor({ state: "attached" });
+        await page.keyboard.press("Escape");
+        await panel.waitFor({ state: "hidden" });
+        NodeAssert.equal(await input.inputValue(), "Keep this draft");
+        await test.resize([1120, 780]);
+        await button("Bot details").click();
+        await panel.getByText("T3 threads").click();
+        await page.getByRole("region", { name: "T3 threads" }).waitFor();
+        await button("Close T3 panel").click();
+        NodeAssert.equal(await input.inputValue(), "Keep this draft");
+      } finally {
+        await test.close();
+      }
+    });
+  },
+);

@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ChevronRight, MessageCircle, Monitor, PanelLeft, X } from "lucide-react";
+import { ChevronRight, MessageCircle, Monitor, PanelLeft, PanelRight, X } from "lucide-react";
+import { BotPanel } from "./BotPanel.tsx";
 import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
 import { ChatModelDialog, modelLabel } from "./ChatModel.tsx";
@@ -78,8 +79,10 @@ function App({ state }: { state: Snapshot }) {
   const link = local.links.find((item) => item.id === local.selectedLink && item.botId === bot.id);
   const links = local.links.filter((item) => item.botId === bot.id);
   const signal = workSignal(links, state.feeds);
-  const [panel, setPanel] = useState<string>();
-  const showPanel = !!link || panel === bot.id;
+  const [panel, setPanel] = useState<{ botId: string; view: "t3" | "bot" }>();
+  const details = panel?.botId === bot.id && panel.view === "bot" && !link;
+  const showT3 = !!link || (panel?.botId === bot.id && panel.view === "t3");
+  const showPanel = showT3 || details;
   const small = useSmallWindow();
   const overlay = useOverlay() && showPanel;
   const chatId = activeChat(local, bot.id)?.id;
@@ -155,12 +158,19 @@ function App({ state }: { state: Snapshot }) {
     choose: (botId, linkId) => {
       setSidebar(false);
       setQuery(false);
-      setPanel(linkId ? botId : undefined);
+      setPanel(linkId ? { botId, view: "t3" } : undefined);
       send({ type: "choose", botId, linkId });
     },
     warn: setWarning,
     confirm: (message, action, label) => open({ type: "confirm", message, action, label }),
   };
+  function showDetails() {
+    if (link) send({ type: "choose", botId: bot.id, linkId: null });
+    setPanel({ botId: bot.id, view: "bot" });
+  }
+  function showThreads() {
+    setPanel({ botId: bot.id, view: "t3" });
+  }
   function closePanel() {
     setPanel(undefined);
     if (link) send({ type: "choose", botId: bot.id, linkId: null });
@@ -506,12 +516,22 @@ function App({ state }: { state: Snapshot }) {
             <button
               className={"work-toggle " + signal}
               aria-label="T3 threads"
-              aria-expanded={showPanel}
-              aria-controls={showPanel ? "work-panel" : undefined}
-              onClick={() => (showPanel ? closePanel() : setPanel(bot.id))}
+              aria-expanded={showT3}
+              aria-controls={showT3 ? "work-panel" : undefined}
+              onClick={showT3 ? closePanel : showThreads}
             >
               <Monitor />
               T3{signal && <i className={"signal " + signal} />}
+            </button>
+            <button
+              className="work-toggle bot-toggle"
+              aria-label="Bot details"
+              data-tip="Bot details"
+              aria-expanded={details}
+              aria-controls={details ? "bot-panel" : undefined}
+              onClick={details ? closePanel : showDetails}
+            >
+              <PanelRight />
             </button>
           </div>
         </header>
@@ -543,7 +563,17 @@ function App({ state }: { state: Snapshot }) {
       {overlay && (
         <button className="work-scrim" aria-label="Return to chat" onClick={closePanel} />
       )}
-      {showPanel && (
+      {details && (
+        <BotPanel
+          bot={bot}
+          local={local}
+          actions={actions}
+          threads={showThreads}
+          close={closePanel}
+          feedback={overlay && feedback}
+        />
+      )}
+      {showT3 && (
         <WorkPanel
           key={link?.id}
           bot={bot}
@@ -555,7 +585,7 @@ function App({ state }: { state: Snapshot }) {
           feedback={overlay && feedback}
           forget={clearDraft}
           back={() => {
-            setPanel(bot.id);
+            showThreads();
             send({ type: "choose", botId: bot.id, linkId: null });
           }}
         >
