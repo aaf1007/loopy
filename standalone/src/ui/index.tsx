@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { Monitor, PanelLeft, X } from "lucide-react";
+import { ChevronRight, MessageCircle, Monitor, PanelLeft, X } from "lucide-react";
 import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
 import { ChatMenu } from "./ChatMenu.tsx";
@@ -15,7 +15,7 @@ import { Dialog, errorMessage, IconButton, run, value } from "./shared.tsx";
 import "./style.css";
 
 type Modal =
-  | { type: "connect" | "settings" }
+  | { type: "connect" | "settings" | "apps" }
   | { type: "bot"; bot?: Bot }
   | {
       type: "launch" | "attach";
@@ -227,6 +227,39 @@ function App({ state }: { state: Snapshot }) {
         </Dialog>
       );
     }
+    if (modal.type === "apps") {
+      const status = {
+        connected: host.label || "Connected",
+        connecting: "Connecting…",
+        disconnected: "Connect a coding workspace",
+        expired: "Sign in again",
+        offline: "Offline",
+      }[host.state];
+      return (
+        <Dialog title="Apps" close={close}>
+          <div className="stack app-list">
+            <button className="thread-result" onClick={actions.connect}>
+              <Monitor />
+              <span>
+                T3 Code<small>{status}</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button className="thread-result" onClick={actions.profile}>
+              <MessageCircle />
+              <span>
+                Ollama<small>{bot.model || "Automatic on this Mac"}</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <p className="hint">
+              Chats, notes and attached text stay on this Mac. T3 receives the tasks you start and
+              replies you send to a linked thread.
+            </p>
+          </div>
+        </Dialog>
+      );
+    }
     if (modal.type === "settings") {
       return (
         <Dialog title="Settings" close={close}>
@@ -353,6 +386,7 @@ function App({ state }: { state: Snapshot }) {
         actions={actions}
         inert={overlay}
         settings={() => open({ type: "settings" })}
+        apps={() => open({ type: "apps" })}
         newBot={() => open({ type: "bot" })}
         search={query}
         toggleSearch={() => setQuery(!query)}

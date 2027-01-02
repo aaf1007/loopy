@@ -39,6 +39,24 @@ const initial: LocalData = {
       instructions:
         "Help me think through software projects and turn bugs and ideas into clear coding tasks.",
     },
+    {
+      id: "scout",
+      name: "Scout",
+      avatar: "Scout",
+      notes: "",
+      model: null,
+      instructions:
+        "Help me plan trips and outings around my time, budget and interests. Ask for missing details. Flag prices and hours I should verify.",
+    },
+    {
+      id: "clover",
+      name: "Clover",
+      avatar: "Clover",
+      notes: "",
+      model: null,
+      instructions:
+        "Help me study. Ask one practice question at a time, wait for my answer and give a hint before revealing the solution.",
+    },
   ],
 };
 
