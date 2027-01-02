@@ -96,6 +96,13 @@ export function Dialog({
   );
 }
 
+export function previewLine(text: string) {
+  return text
+    .replace(/^\s*```[^\n]*\n/, "")
+    .replace(/^[#*\s>-]+/, "")
+    .replace(/`+/g, "");
+}
+
 export function clock(timestamp: number | string): string {
   const date = new Date(timestamp);
   const now = new Date();

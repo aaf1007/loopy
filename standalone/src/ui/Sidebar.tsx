@@ -4,7 +4,7 @@ import type { Bot, Link, Snapshot } from "../domain.ts";
 import { activeChat } from "../chats.ts";
 import { threadState } from "../t3/thread.ts";
 import { Avatar } from "./Avatar.tsx";
-import { clock, IconButton } from "./shared.tsx";
+import { clock, IconButton, previewLine } from "./shared.tsx";
 import type { ChatActions } from "./Conversation.tsx";
 import { workSignal } from "./WorkPanel.tsx";
 
@@ -87,12 +87,6 @@ export function Sidebar({
           aria-label="Search bots and threads"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              toggleSearch();
-            }
-          }}
         />
       )}
       <nav>
@@ -130,7 +124,7 @@ export function Sidebar({
                     {time && <time>{clock(time)}</time>}
                   </span>
                   <small className={"truncate" + (signal === "decision" ? " attention" : "")}>
-                    {text.replace(/^[#*\s-]+/, "")}
+                    {previewLine(text)}
                   </small>
                 </span>
               </button>

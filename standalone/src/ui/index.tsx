@@ -12,7 +12,7 @@ import { Composer, type Draft } from "./Composer.tsx";
 import { type ChatActions, Conversation, SavedReplies } from "./Conversation.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { Tasks } from "./Tasks.tsx";
-import { Dialog, errorMessage, IconButton, run, value } from "./shared.tsx";
+import { Dialog, errorMessage, IconButton, previewLine, run, value } from "./shared.tsx";
 import "./style.css";
 
 type Modal =
@@ -56,7 +56,7 @@ function UpdateNotice({ state, actions }: { state: Snapshot; actions: ChatAction
       <button onClick={() => actions.openChat(link.botId, link.chatId)}>
         <Avatar face={bot.avatar} size={19} />
         <span className="truncate">
-          <b>{bot.name}</b> · {label}
+          <b>{bot.name}</b> · {previewLine(label)}
         </span>
         <ChevronRight />
       </button>
@@ -130,6 +130,8 @@ function App({ state }: { state: Snapshot }) {
       }),
     attach: () => open({ type: "attach", owner: bot.id, chatId }),
     newChat: () => {
+      setSidebar(false);
+      setQuery(false);
       setPanel(undefined);
       send({ type: "newChat", botId: bot.id });
     },
@@ -181,7 +183,7 @@ function App({ state }: { state: Snapshot }) {
           break;
         case "k":
           if (overlay) closePanel();
-          setSidebar(true);
+          setSidebar(small);
           setQuery(true);
           break;
         case ",":
@@ -407,6 +409,17 @@ function App({ state }: { state: Snapshot }) {
     }
   }
 
+  const feedback = (warning || state.notice) && (
+    <div className="toast" role="alert">
+      <span>{warning || state.notice}</span>
+      <IconButton
+        title="Dismiss message"
+        onClick={() => (warning ? setWarning("") : send({ type: "dismissNotice" }))}
+      >
+        <X />
+      </IconButton>
+    </div>
+  );
   return (
     <div
       className={
@@ -450,17 +463,7 @@ function App({ state }: { state: Snapshot }) {
             </button>
           </div>
         </header>
-        {(warning || state.notice) && (
-          <div className="toast" role="alert">
-            <span>{warning || state.notice}</span>
-            <IconButton
-              title="Dismiss message"
-              onClick={() => (warning ? setWarning("") : send({ type: "dismissNotice" }))}
-            >
-              <X />
-            </IconButton>
-          </div>
-        )}
+        {!overlay && feedback}
         <UpdateNotice state={state} actions={actions} />
         <Conversation
           key={key}
@@ -497,6 +500,7 @@ function App({ state }: { state: Snapshot }) {
           link={link}
           links={links}
           close={closePanel}
+          feedback={overlay && feedback}
           forget={clearDraft}
           back={() => {
             setPanel(bot.id);

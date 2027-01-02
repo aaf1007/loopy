@@ -31,6 +31,12 @@ export function ChatMenu({
   const [error, setError] = useState("");
   const active = activeChat(local, bot.id);
   const chats = local.chats.filter((item) => item.botId === bot.id);
+  function choose(action: () => void) {
+    return () => {
+      menu.current?.hidePopover();
+      action();
+    };
+  }
   const select = (chat?: Chat) => {
     const selected = active?.id === chat?.id;
     const unread = local.links.some(
@@ -40,7 +46,7 @@ export function ChatMenu({
       <div key={chat?.id ?? "main"} className="chat-option">
         <button
           aria-current={selected || undefined}
-          onClick={() => actions.openChat(bot.id, chat?.id)}
+          onClick={choose(() => actions.openChat(bot.id, chat?.id))}
         >
           {selected ? <Check /> : unread ? <i className="signal working" /> : <i />}
           <span className="truncate">{chat ? chat.title || "New conversation" : "Main chat"}</span>
@@ -49,16 +55,16 @@ export function ChatMenu({
           <>
             <IconButton
               title="Rename conversation"
-              onClick={() => {
+              onClick={choose(() => {
                 setError("");
                 setRename(chat);
-              }}
+              })}
             >
               <Pencil />
             </IconButton>
             <IconButton
               title="Delete conversation"
-              onClick={() =>
+              onClick={choose(() =>
                 actions.confirm(
                   "Delete this conversation, its messages and its saved replies? Linked T3 work will move to the main chat. Your bot’s notes will stay.",
                   async () => {
@@ -66,8 +72,8 @@ export function ChatMenu({
                     forget(chat.id);
                   },
                   "Delete conversation",
-                )
-              }
+                ),
+              )}
             >
               <Trash2 />
             </IconButton>
@@ -88,29 +94,21 @@ export function ChatMenu({
         {active && <span className="truncate">{active.title || "New conversation"}</span>}
         <ChevronDown />
       </button>
-      <div
-        className="chat-menu"
-        id="conversations"
-        popover="auto"
-        ref={menu}
-        onClick={(event) => {
-          if ((event.target as Element).closest("button")) menu.current?.hidePopover();
-        }}
-      >
+      <div className="chat-menu" id="conversations" popover="auto" ref={menu}>
         <p>Conversations</p>
         <div className="chat-list">
           {select()}
           {chats.map(select)}
         </div>
-        <button onClick={actions.newChat}>
+        <button onClick={choose(actions.newChat)}>
           <MessageCirclePlus />
           New conversation
         </button>
-        <button onClick={actions.bookmarks}>
+        <button onClick={choose(actions.bookmarks)}>
           <Bookmark />
           Saved replies
         </button>
-        <button onClick={actions.profile}>
+        <button onClick={choose(actions.profile)}>
           <SlidersHorizontal />
           Bot settings
         </button>

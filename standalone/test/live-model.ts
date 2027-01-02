@@ -102,6 +102,7 @@ NodeTest.test(
           const result = await task.locator(".prose").innerText();
           NodeAssert.match(result, /filter/);
           NodeAssert.match(result, /hidden/);
+          NodeAssert.doesNotMatch(await page.locator(".bot-row.selected small").innerText(), /`/);
           await proof(page, "messenger");
 
           await panel.getByText("Skip hidden captions").click();
