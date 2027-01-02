@@ -348,7 +348,13 @@ function App({ state }: { state: Snapshot }) {
       return (
         <Dialog
           key={modal.type}
-          title={modal.type === "launch" ? "New T3 task" : "Link a thread"}
+          title={
+            modal.type === "attach"
+              ? "Link a thread"
+              : modal.proposalId
+                ? "What T3 will see"
+                : "New T3 task"
+          }
           close={close}
         >
           <Tasks
