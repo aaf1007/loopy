@@ -256,3 +256,29 @@ NodeTest.test(
     NodeAssert.deepEqual(watch.feed.messages, restored.items);
   },
 );
+
+NodeTest.test(
+  "chat shows a complete short answer and flags longer excerpts across focus changes",
+  async (t) => {
+    const answer = "Here is the corrected line. ".repeat(25).trim();
+    let current = page(answer);
+    const { watch } = fixture(async () => current);
+    t.after(() => watch.close());
+    await watch.refresh();
+    NodeAssert.equal(watch.feed.preview, answer);
+    NodeAssert.ok(!watch.feed.previewTruncated);
+    current = page(answer.repeat(4));
+    await watch.focus(true);
+    NodeAssert.ok(watch.feed.preview.length <= 1200);
+    NodeAssert.ok(watch.feed.previewTruncated);
+    NodeAssert.equal(watch.feed.messages[0]?.text, answer.repeat(4));
+    current = page(answer, {}, { textTruncated: true });
+    await watch.focus(false);
+    NodeAssert.ok(watch.feed.previewTruncated);
+    NodeAssert.deepEqual(watch.feed.messages, []);
+    current = page("", { latestRunId: "new" });
+    await watch.refresh();
+    NodeAssert.equal(watch.feed.preview, "");
+    NodeAssert.ok(!watch.feed.previewTruncated);
+  },
+);

@@ -91,6 +91,7 @@ export interface Feed {
   thread: Thread | null;
   openURL: string | null;
   preview: string;
+  previewTruncated?: boolean;
   messages: Message[];
   earlier: boolean;
   question?: Pending;
