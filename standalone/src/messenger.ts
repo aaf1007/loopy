@@ -1,4 +1,5 @@
 import { chat } from "./assistant.ts";
+import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
 import type { Browse, Command, Link, PendingLaunch, Snapshot, Update } from "./domain.ts";
 import { Library } from "./library.ts";
@@ -20,7 +21,7 @@ export class Messenger {
   readonly #connection: Connection;
   readonly #watches = new Map<string, Watch>();
   readonly #pending = new Set<string>();
-  readonly #replies = new Map<string, { text: string; cancel: AbortController }>();
+  readonly #replies = new Map<string, { botId: string; text: string; cancel: AbortController }>();
   #catalog: Pick<Snapshot, "providers" | "projects"> = { providers: [], projects: [] };
   #notice?: string;
   #visible = true;
@@ -207,6 +208,7 @@ export class Messenger {
       },
       project.title,
       task,
+      command.chatId,
     );
     await this.#exclusive(entry.id, async () => {
       try {
@@ -221,31 +223,32 @@ export class Messenger {
   }
 
   async #chat(command: Extract<Command, { type: "message" }>) {
-    const { botId, text, intent } = command;
+    const { botId, chatId, text, intent } = command;
+    const replyKey = chatId ?? botId;
     const bot = this.#library.bot(botId);
     if (!bot.model) throw new Problem("Pick a local model for this bot.");
-    if (this.#replies.has(botId)) throw new Problem("This bot is already replying.");
-    const reply = { text: "", cancel: new AbortController() };
-    this.#library.message(botId, "user", text);
-    this.#replies.set(botId, reply);
+    if (this.#replies.has(replyKey)) throw new Problem("This bot is already replying.");
+    const reply = { botId, text: "", cancel: new AbortController() };
+    this.#library.message(botId, "user", text, undefined, chatId);
+    this.#replies.set(replyKey, reply);
     this.#emit();
     try {
       let last = 0;
       const result = await chat(
         bot,
-        this.#library.data.messages,
+        this.#library.data.messages.filter(inChat(botId, chatId)),
         reply.cancel.signal,
         (part) => {
           reply.text = part;
-          const { selectedBot, selectedLink } = this.#library.data;
+          const { selectedBot } = this.#library.data;
           if (
             this.#visible &&
             !this.#closed &&
-            !selectedLink &&
+            activeChat(this.#library.data, botId)?.id === chatId &&
             selectedBot === botId &&
             Date.now() - last > 75
           ) {
-            this.#shell.update({ botId, reply: part });
+            this.#shell.update({ replyKey, reply: part });
             last = Date.now();
           }
         },
@@ -253,11 +256,11 @@ export class Messenger {
         intent,
       );
       if (!reply.cancel.signal.aborted)
-        this.#library.message(botId, "assistant", result.text, result.proposal);
+        this.#library.message(botId, "assistant", result.text, result.proposal, chatId);
     } catch (error) {
       if (!reply.cancel.signal.aborted) throw error;
     } finally {
-      this.#replies.delete(botId);
+      this.#replies.delete(replyKey);
       this.#emit();
     }
   }
@@ -282,6 +285,19 @@ export class Messenger {
       case "choose":
         this.#select(command.botId, command.linkId);
         break;
+      case "newChat":
+      case "openChat":
+        if (command.type === "newChat") library.newChat(command.botId);
+        else library.openChat(command.botId, command.chatId);
+        if (previous) void this.#watches.get(previous)?.focus(false);
+        break;
+      case "renameChat":
+        library.renameChat(command.botId, command.chatId, command.title);
+        break;
+      case "deleteChat":
+        if (this.#replies.has(command.chatId)) throw new Problem("Stop the reply first.");
+        library.deleteChat(command.botId, command.chatId);
+        break;
       case "settings":
         library.settings(command.theme, command.notifications);
         break;
@@ -291,9 +307,14 @@ export class Messenger {
         break;
       case "deleteBot":
       case "clear": {
-        if (this.#replies.has(command.botId)) throw new Problem("Stop the reply first.");
-        if (command.type === "clear") library.clear(command.botId);
-        else {
+        if (command.type === "clear") {
+          if (this.#replies.has(command.chatId ?? command.botId))
+            throw new Problem("Stop the reply first.");
+          library.clear(command.botId, command.chatId);
+        } else {
+          if ([...this.#replies.values()].some((reply) => reply.botId === command.botId)) {
+            throw new Problem("Stop the reply first.");
+          }
           const links = library.data.links.filter((link) => link.botId === command.botId);
           if (links.some((link) => this.#pending.has(link.id)))
             throw new Problem("Wait for the current request.");
@@ -308,7 +329,8 @@ export class Messenger {
       case "message":
         return this.#chat(command);
       case "cancelReply":
-        this.#replies.get(command.botId)?.cancel.abort();
+        library.checkChat(command.botId, command.chatId);
+        this.#replies.get(command.chatId ?? command.botId)?.cancel.abort();
         break;
       case "forgetPending":
         if (this.#pending.has(command.requestId))
@@ -339,7 +361,13 @@ export class Messenger {
               const project = this.#project(command.projectId);
               const page = await client.read(command, { limit: 1 });
               if (!connection.current(client)) return;
-              const link = library.attach(command.botId, client.host, project.title, page.thread);
+              const link = library.attach(
+                command.botId,
+                client.host,
+                project.title,
+                page.thread,
+                command.chatId,
+              );
               if (previous) void this.#watches.get(previous)?.focus(false);
               this.#watch(client, link);
               break;

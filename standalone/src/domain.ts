@@ -25,7 +25,15 @@ export const Bot = z.object({
 export type Bot = z.infer<typeof Bot>;
 export const Proposal = Task.pick({ title: true, message: true });
 export type Proposal = z.infer<typeof Proposal>;
+const Chat = z.object({
+  id: Id,
+  botId: Id,
+  title: z.string().max(72),
+  selected: z.boolean(),
+});
+export type Chat = z.infer<typeof Chat>;
 const PrivateMessage = z.object({
+  chatId: Id.optional(),
   proposal: Proposal.optional(),
   id: Id,
   botId: Id,
@@ -35,6 +43,7 @@ const PrivateMessage = z.object({
 });
 export type PrivateMessage = z.infer<typeof PrivateMessage>;
 const Reference = z.object({
+  chatId: Id.optional(),
   id: Id,
   botId: Id,
   environmentId: Id,
@@ -48,6 +57,7 @@ export type Link = z.infer<typeof Link>;
 const Theme = z.enum(["dark", "light", "system"]);
 export const LocalData = z.object({
   version: z.literal(1),
+  chats: z.array(Chat).default([]),
   bots: z.array(Bot).min(1),
   messages: z.array(PrivateMessage),
   links: z.array(Link),
@@ -87,9 +97,10 @@ export interface Snapshot {
   sending: string[];
   notice?: string;
 }
-export type Update = Snapshot | { botId: string; reply: string };
+export type Update = Snapshot | { replyKey: string; reply: string };
 
 const BotId = { botId: Id };
+const ChatTarget = { ...BotId, chatId: Id.optional() };
 const LinkId = { linkId: Id };
 const IdForLaunch = { requestId: Id };
 const Action = <const T extends string, F extends z.ZodRawShape>(type: T, fields: F) =>
@@ -104,18 +115,22 @@ export const Command = z.discriminatedUnion("type", [
   Action("choose", { ...BotId, linkId: Id.nullable() }),
   Action("saveBot", { bot: Bot }),
   Action("deleteBot", BotId),
-  Action("clear", BotId),
+  Action("clear", ChatTarget),
+  Action("newChat", BotId),
+  Action("openChat", ChatTarget),
+  Action("deleteChat", { ...BotId, chatId: Id }),
+  Action("renameChat", { ...BotId, chatId: Id, title: z.string().trim().min(1).max(72) }),
   Action("settings", { theme: Theme, notifications: z.boolean() }),
   Action("message", {
-    ...BotId,
+    ...ChatTarget,
     intent: z.enum(["chat", "draft"]),
     text: z.string().trim().min(1).max(32000),
   }),
-  Action("cancelReply", BotId),
-  Action("launch", { ...BotId, environmentId: Id, task: Task }),
+  Action("cancelReply", ChatTarget),
+  Action("launch", { ...ChatTarget, environmentId: Id, task: Task }),
   Action("recover", IdForLaunch),
   Action("forgetPending", IdForLaunch),
-  Action("attach", { ...BotId, environmentId: Id, projectId: Id, threadId: Id }),
+  Action("attach", { ...ChatTarget, environmentId: Id, projectId: Id, threadId: Id }),
   Action("refresh", LinkId),
   Action("earlier", LinkId),
   Action("moreText", { ...LinkId, itemId: Id }),
