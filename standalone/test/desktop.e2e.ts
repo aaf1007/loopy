@@ -190,7 +190,7 @@ NodeTest.test(
               .sort();
           const before = await threadIds();
           const request = "Fix the export bug in Cue. Ask me which schema to use.";
-          await chat.fill(request);
+          await chat.fill("Start a T3 thread. " + request);
           await chat.press("Enter");
           await button(page, "Review task").waitFor();
           await proof(page, "suggestion");
