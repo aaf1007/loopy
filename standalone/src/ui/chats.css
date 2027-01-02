@@ -69,3 +69,27 @@
 .chat-option [data-tip]::after {
   display: none;
 }
+.composer-area {
+  padding-bottom: 16px;
+}
+.draft-chip,
+.file-label {
+  max-width: calc(100% - 18px);
+}
+.file-label {
+  margin: 4px 9px 0 auto;
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.file-label svg {
+  width: 13px;
+  height: 13px;
+}
+.memory-link {
+  margin: 5px 0 0 9px;
+  font-size: 12px;
+}
