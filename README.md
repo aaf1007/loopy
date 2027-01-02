@@ -5,19 +5,19 @@
 <h1 align="center">Loopy</h1>
 
 > [!IMPORTANT]
-> **Development is paused as of January 2, 2027.** Loopy, Preview, Labs and Loopy Bots are no longer receiving updates or security fixes. For an actively maintained coding workspace, use [T3 Code](https://github.com/pingdotgg/t3code).
+> **Loopy is archived.** Development paused on January 2, 2027. Loopy, Preview, Labs and Loopy Bots no longer receive updates or security fixes. For ongoing development, see [T3 Code](https://github.com/pingdotgg/t3code).
 >
-> The [existing releases](https://github.com/aaf1007/loopy/releases) and documentation remain available for reference. The last [Loopy Bots 0.3 source snapshot](https://github.com/aaf1007/loopy/tree/archive/loopy-bots-0.3/standalone) is a standalone Mac prototype.
+> The instructions below describe earlier releases. You can still browse the code, releases and existing issues. The standalone [Loopy Bots 0.3 Mac prototype](https://github.com/aaf1007/loopy/tree/archive/loopy-bots-0.3/standalone) is available as source on the archive branch.
 
 <p align="center">
   <strong>Run coding agents in parallel and review their changes in one workspace.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaf1007/loopy/releases/latest"><strong>Download for macOS, Windows or Linux</strong></a> ·
-  <a href="#get-started">Get started</a> ·
+  <a href="https://github.com/aaf1007/loopy/releases"><strong>Past releases</strong></a> ·
+  <a href="#get-started">Installation guide</a> ·
   <a href="./docs/README.md">Docs</a> ·
-  <a href="https://github.com/aaf1007/loopy/issues">Issues</a>
+  <a href="https://github.com/aaf1007/loopy/issues">Issue archive</a>
 </p>
 
 Loopy runs Codex, Claude Code and other agents on your machine using your existing accounts. Give each task its own Git worktree, see which agents need a decision, and review the code alongside the conversation.
@@ -85,7 +85,7 @@ vp run dev
 
 Open the pairing URL printed in the terminal to connect your browser. For Windows checkout instructions, containers and local setup, see the [development guide](./docs/operations/00_development.md#first-checkout).
 
-[Architecture](./docs/internals/01_architecture.md) · [Release guide](./docs/operations/06_loopy-release.md) · [Report a bug](https://github.com/aaf1007/loopy/issues/new)
+[Architecture](./docs/internals/01_architecture.md) · [Release guide](./docs/operations/06_loopy-release.md) · [Issue archive](https://github.com/aaf1007/loopy/issues)
 
 ## License
 
