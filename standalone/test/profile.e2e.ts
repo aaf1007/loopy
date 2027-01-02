@@ -23,6 +23,14 @@ NodeTest.test(
           "Clover",
         ]);
         NodeAssert.equal(await page.locator("aside .branch").count(), 0);
+        await button("Plan my day").click();
+        NodeAssert.match(await page.locator("footer textarea").inputValue(), /plan my day/);
+        NodeAssert.equal(
+          await page
+            .locator("footer textarea")
+            .evaluate((element) => document.activeElement === element),
+          true,
+        );
         await page.locator("footer textarea").fill("Keep this draft with Loopy.");
         await button("New bot").click();
         await page.getByLabel("Name", { exact: true }).fill("Fern");

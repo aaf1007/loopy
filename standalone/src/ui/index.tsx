@@ -391,7 +391,7 @@ function App({ state }: { state: Snapshot }) {
         search={query}
         toggleSearch={() => setQuery(!query)}
       />
-      <main inert={(sidebar && small) || overlay}>
+      <main data-face={bot.avatar} inert={(sidebar && small) || overlay}>
         <header className="titlebar">
           <div className="top-tools">
             <IconButton className="show-sidebar" title="Show bots" onClick={() => setSidebar(true)}>
@@ -423,7 +423,20 @@ function App({ state }: { state: Snapshot }) {
             </IconButton>
           </div>
         )}
-        <Conversation key={key} bot={bot} state={state} actions={actions} />
+        <Conversation
+          key={key}
+          bot={bot}
+          state={state}
+          actions={actions}
+          start={
+            drafts[key]?.text || drafts[key]?.brief || drafts[key]?.mode
+              ? undefined
+              : (text) => {
+                  updateDraft(key, { text });
+                  document.getElementById("chat-input")?.focus();
+                }
+          }
+        />
         <Composer
           key={"input-" + key}
           bot={bot}
