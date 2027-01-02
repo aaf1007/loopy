@@ -77,3 +77,46 @@ NodeTest.test("does not add context to the proposed message", () => {
   const text = "Can you fix the export bug in Cue and add a regression test?";
   NodeAssert.equal(suggestHandoff(text, projects)?.message, text);
 });
+
+NodeTest.test(
+  "a request for a new T3 thread offers only its self-contained task for review",
+  () => {
+    const task = "Check the Cue export and add a regression test.";
+    for (const text of [
+      "Start a T3 thread to " + task,
+      "Please open a new T3 thread for " + task,
+      "Can you make a thread in T3? " + task,
+      "Create a new T3 Code task\n" + task,
+    ]) {
+      NodeAssert.deepEqual(
+        suggestHandoff(text, projects),
+        {
+          title: "Check the Cue export and add a regression test",
+          message: task,
+          projectId: "cue",
+        },
+        text,
+      );
+    }
+    NodeAssert.ok(suggestHandoff("I want to work on a coding test in T3", projects));
+    NodeAssert.ok(suggestHandoff("Let's work on the export bug in Cue", projects));
+    NodeAssert.equal(
+      suggestHandoff("Start a T3 thread for .gitignore cleanup", projects)?.message,
+      ".gitignore cleanup",
+    );
+  },
+);
+
+NodeTest.test("questions about existing threads never suggest a fresh run", () => {
+  for (const text of [
+    "Open the T3 thread for the Cue export bug.",
+    "Should we start a T3 thread about Cue?",
+    "Can you find a thread in T3?",
+    "Make a thread in T3.",
+    "Start a T3 thread for that.",
+    "Don't start a T3 task for this.",
+    "I want to work on my practice test tomorrow.",
+    "Let's work on a presentation about Cue.",
+  ])
+    NodeAssert.equal(suggestHandoff(text, projects), undefined, text);
+});
