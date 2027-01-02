@@ -107,3 +107,34 @@ NodeTest.test("a draft cannot forward a private attachment", async (t) => {
   );
   NodeAssert.equal(library.data.messages.length, 0);
 });
+
+NodeTest.test(
+  "retrying a failed local reply does not duplicate a message or its attachment",
+  async (t) => {
+    let attempts = 0;
+    const { service, library } = setup(t, async (body) => {
+      if (++attempts === 1) return new Response("", { status: 503 });
+      const messages = JSON.parse(body).messages;
+      NodeAssert.equal(messages.length, 2);
+      return response("Room 207.");
+    });
+    const ask = {
+      ...chat,
+      text: "Where do we meet?",
+      brief: { name: "demo.md", text: "Room 207." },
+    };
+    await NodeAssert.rejects(service.run(ask), /Ollama/);
+    NodeAssert.equal(library.data.messages.length, 1);
+    await service.run(ask);
+    NodeAssert.deepEqual(
+      library.data.messages.map((item) => item.text),
+      [ask.text, "Room 207."],
+    );
+  },
+);
+NodeTest.test("an unfinished memory prompt never saves a placeholder", async (t) => {
+  const { service, library } = setup(t);
+  await NodeAssert.rejects(service.run({ ...chat, text: "Remember that" }), /remember/);
+  NodeAssert.equal(library.bot("loopy").notes, "");
+  NodeAssert.equal(library.data.messages.length, 0);
+});

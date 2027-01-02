@@ -1,4 +1,4 @@
-import { chat, defaultModel, models } from "./assistant.ts";
+import { chat } from "./assistant.ts";
 import { suggestHandoff } from "./handoff.ts";
 import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
@@ -240,6 +240,9 @@ export class Messenger {
     if (this.#replies.has(replyKey)) throw new Problem("This bot is already replying.");
     this.#library.checkChat(botId, chatId);
     const automatic = intent === "chat" && !command.brief;
+    if (automatic && /^(?:please )?remember(?: that)?[.!]?$/i.test(text)) {
+      throw new Problem("Tell me what you’d like me to remember.");
+    }
     const note =
       automatic &&
       !text.endsWith("?") &&
@@ -276,15 +279,22 @@ export class Messenger {
     this.#emit();
     try {
       const request = await this.#shell.ollama.connect();
-      const model = bot.model ?? defaultModel(await models(request));
-      if (!model) throw new Problem("Add a chat model in Ollama or choose one in Bot settings.");
       if (reply.cancel.signal.aborted) return;
-      this.#library.message(botId, "user", text, { chatId, brief: command.brief });
-      this.#emit();
+      const belongs = inChat(botId, chatId);
+      const lastMessage = this.#library.data.messages.findLast(belongs);
+      const retry =
+        lastMessage?.role === "user" &&
+        lastMessage.text === text &&
+        lastMessage.brief?.name === command.brief?.name &&
+        lastMessage.brief?.text === command.brief?.text;
+      if (!retry) {
+        this.#library.message(botId, "user", text, { chatId, brief: command.brief });
+        this.#emit();
+      }
       let last = 0;
       const result = await chat(
-        { ...bot, model },
-        this.#library.data.messages.filter(inChat(botId, chatId)),
+        bot,
+        this.#library.data.messages.filter(belongs),
         reply.cancel.signal,
         (part) => {
           reply.text = part;

@@ -107,8 +107,10 @@ export async function chat(
   request = fetch,
   intent: Intent = "chat",
 ): Promise<{ text: string; proposal?: Proposal }> {
-  const { model } = bot;
-  if (!model || !(await models(request)).includes(model)) {
+  const installed = await models(request);
+  const model = bot.model ?? defaultModel(installed);
+  if (!model) throw new Problem("Add a chat model in Ollama or choose one in Bot settings.");
+  if (!installed.includes(model)) {
     throw new Problem("Choose an installed Ollama model in the bot’s settings.");
   }
   const signal = AbortSignal.any([abort, AbortSignal.timeout(180_000)]);
