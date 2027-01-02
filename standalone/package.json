@@ -1,6 +1,6 @@
 {
   "name": "loopy-bots",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A personal bot messenger that connects to T3 Code.",
   "license": "MIT",
@@ -13,7 +13,9 @@
     "test": "node --test test/*.test.ts",
     "test:desktop": "npm run build && node -e \"if (!process.env.LOOPY_TEST_APP) require('electron')\" && node --test test/*.e2e.ts",
     "package:mac": "npm run build && node scripts/package-mac.ts",
-    "test:local": "npm run build && node --test test/local-chat.ts"
+    "test:local": "npm run build && node --test test/local-chat.ts",
+    "test:everyday": "npm run build && node --test test/everyday.ts",
+    "test:pi": "npm run build && node --test test/live-model.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
