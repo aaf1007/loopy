@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { ChevronRight, FolderGit2, GitBranch, MessageCircle, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderGit2,
+  GitBranch,
+  MessageCircle,
+  RefreshCw,
+} from "lucide-react";
 import type { BrowseResult, Proposal, Snapshot } from "../domain.ts";
 import { namedProject } from "../handoff.ts";
 import type { Model } from "../t3/thread.ts";
@@ -51,8 +58,21 @@ export function Tasks({
   const environmentId = host.environmentId!;
   const connected = host.state === "connected";
   const ready = connected && !busy && !!project;
-  const canLaunch =
-    ready && !!host.canWrite && !!message.trim() && availableModel(providers, model);
+  const validModel = availableModel(providers, model);
+  const canLaunch = ready && !!host.canWrite && !!message.trim() && validModel;
+  const selection = model ?? project?.defaultModelSelection;
+  const modelName =
+    providers
+      .find((provider) => provider.providerInstanceId === selection?.instanceId)
+      ?.models.find((item) => item.id === selection?.model)?.label ??
+    selection?.model ??
+    "T3 default";
+  const folder = project && (
+    <div className="detail">
+      <FolderGit2 />
+      <span className="workspace-path">{project.workspaceRoot}</span>
+    </div>
+  );
   const placeholder = message.trim().split("\n")[0]!.slice(0, 68);
   async function act(fn: () => Promise<void>) {
     if (busy) return;
@@ -99,7 +119,19 @@ export function Tasks({
     });
   }
   return (
-    <form className="stack" onSubmit={submit}>
+    <form
+      className="stack"
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        if (
+          mode === "launch" &&
+          event.target instanceof HTMLInputElement &&
+          event.key === "Enter" &&
+          !event.nativeEvent.isComposing
+        )
+          event.preventDefault();
+      }}
+    >
       <div className="task-owner">
         <Avatar face={bot.avatar} size={20} />
         <span className="truncate">
@@ -146,12 +178,7 @@ export function Tasks({
         {connected && !projects.length && (
           <p className="hint">Add a project in T3 Code, then refresh this list.</p>
         )}
-        {project && (
-          <div className="detail">
-            <FolderGit2 />
-            <span className="workspace-path">{project.workspaceRoot}</span>
-          </div>
-        )}
+        {mode === "attach" && folder}
       </div>
       {mode === "attach" ? (
         <>
@@ -247,7 +274,7 @@ export function Tasks({
           <label className="field">
             Instructions
             <textarea
-              rows={5}
+              rows={4}
               maxLength={120000}
               value={message}
               disabled={busy}
@@ -257,56 +284,68 @@ export function Tasks({
               onChange={(event) => setMessage(event.target.value)}
             />
           </label>
-          <ModelPicker
-            label="Coding model"
-            providers={providers}
-            selected={model}
-            change={setModel}
-            defaultName={project?.defaultModelSelection?.model}
-            disabled={busy || !connected}
-          />
-          <div className="workspace">
-            <div className="segments">
-              <button
-                type="button"
-                aria-pressed={!share}
-                disabled={busy}
-                onClick={() => setShare(false)}
-              >
-                <GitBranch />
-                New worktree
-              </button>
-              <button
-                type="button"
-                aria-pressed={share}
-                disabled={busy}
-                onClick={() => setShare(true)}
-              >
-                <FolderGit2 />
-                Project folder
-              </button>
+          <details className="task-options" open={!validModel || undefined}>
+            <summary aria-label="Model and workspace">
+              {share ? <FolderGit2 /> : <GitBranch />}
+              <span className="truncate">
+                {share ? "Project folder" : "New worktree"} · {modelName}
+              </span>
+              <ChevronDown />
+            </summary>
+            <div className="stack">
+              {folder}
+              <ModelPicker
+                label="Coding model"
+                providers={providers}
+                selected={model}
+                change={setModel}
+                defaultName={project?.defaultModelSelection?.model}
+                disabled={busy || !connected}
+              />
+              <div className="workspace">
+                <div className="segments">
+                  <button
+                    type="button"
+                    aria-pressed={!share}
+                    disabled={busy}
+                    onClick={() => setShare(false)}
+                  >
+                    <GitBranch />
+                    New worktree
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={share}
+                    disabled={busy}
+                    onClick={() => setShare(true)}
+                  >
+                    <FolderGit2 />
+                    Project folder
+                  </button>
+                </div>
+                {share ? (
+                  <p className="caution">
+                    This shares files with your current checkout, including uncommitted edits.
+                  </p>
+                ) : (
+                  <details>
+                    <summary>Base branch · {base.trim() || "T3 default"}</summary>
+                    <input
+                      aria-label="Base branch"
+                      value={base}
+                      disabled={busy}
+                      maxLength={300}
+                      onChange={(event) => setBase(event.target.value)}
+                      placeholder="Optional branch or ref"
+                    />
+                  </details>
+                )}
+              </div>
             </div>
-            {share ? (
-              <p className="caution">
-                This shares files with your current checkout, including uncommitted edits.
-              </p>
-            ) : (
-              <details>
-                <summary>Base branch · {base.trim() || "T3 default"}</summary>
-                <input
-                  aria-label="Base branch"
-                  value={base}
-                  disabled={busy}
-                  maxLength={300}
-                  onChange={(event) => setBase(event.target.value)}
-                  placeholder="Optional branch or ref"
-                />
-              </details>
-            )}
-          </div>
+          </details>
           <p className="hint">
-            Only this title and these instructions go to T3. The agent runs in supervised mode and
-            may use provider credits.
+            T3 receives only the title and instructions. This supervised task may use provider
+            credits.
           </p>
         </>
       )}
