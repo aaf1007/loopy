@@ -60,6 +60,7 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
   async function submit() {
     if (disabled || reading || sending || answering || !text.trim()) return;
     input.current?.focus();
+    actions.warn("");
     setSending(true);
     const clear = { text: "", brief: undefined, requestId: undefined, mode: undefined };
     try {
@@ -88,12 +89,19 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
     void command.catch((error) => actions.warn(errorMessage(error)));
   }
 
+  function pickFile() {
+    setMenu(false);
+    file.current?.click();
+  }
+
   function select(next: Draft["mode"]) {
+    setMenu(false);
     update({ mode: next });
     input.current?.focus();
   }
 
   async function attach(chosen: File) {
+    actions.warn("");
     setReading(true);
     try {
       const brief = await readBrief(chosen);
@@ -158,8 +166,10 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
             }}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
+                if (!menu) return;
                 event.stopPropagation();
                 setMenu(false);
+                event.currentTarget.querySelector("button")?.focus();
               }
             }}
           >
@@ -180,8 +190,8 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
               <Plus />
             </IconButton>
             {menu && (
-              <div className="popup" onClick={() => setMenu(false)}>
-                <button disabled={reading} onClick={() => file.current?.click()}>
+              <div className="popup">
+                <button disabled={reading} onClick={pickFile}>
                   <Paperclip />
                   {brief ? "Replace text file" : "Attach text file"}
                 </button>
@@ -195,13 +205,23 @@ export function Composer({ bot, link, state, actions, draft, update }: Props) {
                       <FilePenLine />
                       {mode === "draft" ? "Return to chat" : "Draft a T3 task"}
                     </button>
-                    <button onClick={() => actions.task({ message: text }, true)}>
+                    <button
+                      onClick={() => {
+                        setMenu(false);
+                        actions.task({ message: text }, true);
+                      }}
+                    >
                       <CodeXml />
                       New T3 task
                     </button>
                   </>
                 )}
-                <button onClick={actions.attach}>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    actions.attach();
+                  }}
+                >
                   <Link2 />
                   Link a thread
                 </button>

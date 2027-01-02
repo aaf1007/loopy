@@ -38,6 +38,7 @@ export function WorkPanel({
   back,
   close,
   forget,
+  feedback,
   children,
 }: {
   bot: Bot;
@@ -48,6 +49,7 @@ export function WorkPanel({
   back: () => void;
   close: () => void;
   forget: (id: string) => void;
+  feedback: ReactNode;
   children: ReactNode;
 }) {
   const { host, feeds } = state;
@@ -115,6 +117,7 @@ export function WorkPanel({
           </IconButton>
         </div>
       </header>
+      {feedback}
       {link ? (
         <>
           <div className="work-title">

@@ -32,6 +32,16 @@ NodeTest.test(
           true,
         );
         await page.locator("footer textarea").fill("Keep this draft with Loopy.");
+        await button("Chat actions").click();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Escape");
+        NodeAssert.equal(await page.locator(".popup").count(), 0);
+        NodeAssert.ok(await button("Chat actions").evaluate((el) => document.activeElement === el));
+        await button("Chat actions").click();
+        await button("Just chat").click();
+        await page.locator(".draft-chip").waitFor();
+        NodeAssert.equal(await page.locator(".popup").count(), 0);
+        await button("Just chat").click();
         await button("New bot").click();
         await page.getByLabel("Name", { exact: true }).fill("Fern");
         await page.getByRole("dialog").getByRole("button", { name: "Clover", exact: true }).click();
