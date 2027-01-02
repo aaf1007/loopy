@@ -1,0 +1,241 @@
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import {
+  LocalData,
+  type Bot,
+  type Link,
+  type PendingLaunch,
+  type PrivateMessage,
+} from "./domain.ts";
+import { Problem } from "./problem.ts";
+import type { Target, Task } from "./t3/thread.ts";
+
+const initial: LocalData = {
+  version: 1,
+  selectedBot: "loopy",
+  selectedLink: null,
+  theme: "dark",
+  notifications: false,
+  messages: [],
+  pending: [],
+  links: [],
+  bots: [
+    {
+      id: "loopy",
+      name: "Loopy",
+      avatar: "Sunny",
+      notes: "",
+      model: null,
+      instructions: "Help me plan my day, organize my thoughts and decide what needs attention.",
+    },
+    {
+      id: "bolt",
+      name: "Bolt",
+      avatar: "Bolt",
+      notes: "",
+      model: null,
+      instructions:
+        "Help me think through software projects and turn bugs and ideas into clear coding tasks.",
+    },
+  ],
+};
+
+export function writePrivate(path: string, data: string | Buffer) {
+  const temp = path + "." + NodeCrypto.randomUUID();
+  NodeFS.writeFileSync(temp, data, { flag: "wx", mode: 0o600, flush: true });
+  NodeFS.renameSync(temp, path);
+}
+
+type Environment = { environmentId: string };
+export class Library {
+  readonly #file: string;
+  data: LocalData;
+  constructor(file: string) {
+    this.#file = file;
+    this.data = NodeFS.existsSync(file)
+      ? LocalData.parse(JSON.parse(NodeFS.readFileSync(file, "utf8")))
+      : structuredClone(initial);
+  }
+
+  private commit(patch: Partial<LocalData>) {
+    const next = { ...this.data, ...patch };
+    try {
+      writePrivate(this.#file, JSON.stringify(next));
+    } catch {
+      throw new Problem("Couldn’t save changes to this Mac. Check available space and try again.");
+    }
+    this.data = next;
+  }
+
+  bot(id: string): Bot {
+    const found = this.data.bots.find((bot) => bot.id === id);
+    if (!found) throw new Problem("That bot is no longer available.");
+    return found;
+  }
+
+  link(id: string, host: Environment): Link {
+    const found = this.data.links.find(
+      (link) => link.id === id && link.environmentId === host.environmentId,
+    );
+    if (!found) throw new Problem("This task is unavailable on the current T3 connection.");
+    return found;
+  }
+
+  choose(botId: string, linkId: string | null) {
+    this.bot(botId);
+    if (linkId && !this.data.links.some((link) => link.botId === botId && link.id === linkId)) {
+      throw new Problem("This thread belongs to another bot.");
+    }
+    this.commit({ selectedBot: botId, selectedLink: linkId });
+  }
+
+  settings(theme: LocalData["theme"], notifications: boolean) {
+    this.commit({ theme, notifications });
+  }
+
+  saveBot(bot: Bot) {
+    const index = this.data.bots.findIndex((item) => item.id === bot.id);
+    if (index === -1) {
+      this.commit({ bots: [...this.data.bots, bot], selectedBot: bot.id, selectedLink: null });
+    } else {
+      this.commit({ bots: this.data.bots.with(index, bot) });
+    }
+  }
+
+  deleteBot(botId: string) {
+    this.bot(botId);
+    const bots = this.data.bots.filter((bot) => bot.id !== botId);
+    if (!bots.length) throw new Problem("Keep at least one bot.");
+    if (this.data.pending.some((item) => item.botId === botId)) {
+      throw new Problem("Resolve pending task launches first.");
+    }
+    this.commit({
+      bots,
+      messages: this.data.messages.filter((item) => item.botId !== botId),
+      links: this.data.links.filter((link) => link.botId !== botId),
+      ...(this.data.selectedBot === botId ? { selectedBot: bots[0]!.id, selectedLink: null } : {}),
+    });
+  }
+
+  clear(botId: string) {
+    this.commit({ messages: this.data.messages.filter((item) => item.botId !== botId) });
+  }
+
+  message(
+    botId: string,
+    role: PrivateMessage["role"],
+    text: string,
+    proposal?: PrivateMessage["proposal"],
+  ) {
+    this.bot(botId);
+    const message = {
+      id: NodeCrypto.randomUUID(),
+      createdAt: Date.now(),
+      botId,
+      role,
+      text,
+      proposal,
+    };
+    this.commit({ messages: [...this.data.messages, message] });
+  }
+
+  begin(
+    botId: string,
+    host: Environment & { grantId: string },
+    project: string,
+    task: Task,
+  ): PendingLaunch {
+    this.bot(botId);
+    if (
+      this.data.pending.some(
+        (entry) =>
+          entry.botId === botId &&
+          entry.task.projectId === task.projectId &&
+          entry.task.message === task.message,
+      )
+    )
+      throw new Problem("This request is already pending. Check its status before trying again.");
+    const pending: PendingLaunch = {
+      id: NodeCrypto.randomUUID(),
+      botId,
+      environmentId: host.environmentId,
+      grantId: host.grantId,
+      project,
+      task,
+      createdAt: Date.now(),
+    };
+    this.commit({ pending: [...this.data.pending, pending] });
+    return pending;
+  }
+
+  forgetPending(id: string) {
+    this.commit({ pending: this.data.pending.filter((entry) => entry.id !== id) });
+  }
+
+  finish(entry: PendingLaunch, target: Target): Link {
+    if (
+      entry.task.projectId !== target.projectId ||
+      !this.data.pending.some((item) => item.id === entry.id)
+    ) {
+      throw new Problem(
+        "This launch doesn’t match a pending task. Check T3 before starting another.",
+      );
+    }
+    const { id, botId, environmentId, project, createdAt } = entry;
+    const existing = this.data.links.find(
+      (link) => link.environmentId === environmentId && link.threadId === target.threadId,
+    );
+    if (existing) {
+      this.forgetPending(id);
+      return existing;
+    }
+    const link = {
+      id,
+      botId,
+      environmentId,
+      project,
+      createdAt,
+      title: entry.task.title,
+      projectId: target.projectId,
+      threadId: target.threadId,
+    };
+    this.commit({
+      links: [...this.data.links, link],
+      pending: this.data.pending.filter((item) => item.id !== id),
+    });
+    return link;
+  }
+
+  attach(botId: string, host: Environment, project: string, row: Target & { title: string }) {
+    this.bot(botId);
+    const previous = this.data.links.find(
+      (link) => link.threadId === row.threadId && link.environmentId === host.environmentId,
+    );
+    if (previous)
+      throw new Problem("This thread is already linked to " + this.bot(previous.botId).name + ".");
+    const link: Link = {
+      id: NodeCrypto.randomUUID(),
+      botId,
+      environmentId: host.environmentId,
+      project,
+      createdAt: Date.now(),
+      projectId: row.projectId,
+      threadId: row.threadId,
+      title: row.title,
+    };
+    this.commit({ links: [...this.data.links, link], selectedBot: botId, selectedLink: link.id });
+    return link;
+  }
+
+  unlink(id: string) {
+    this.commit({
+      links: this.data.links.filter((link) => link.id !== id),
+      ...(id === this.data.selectedLink ? { selectedLink: null } : {}),
+    });
+  }
+
+  disconnect() {
+    const bots = this.data.bots.map((bot) => ({ ...bot, codingModel: undefined }));
+    this.commit({ bots, links: [], pending: [], selectedLink: null });
+  }
+}
