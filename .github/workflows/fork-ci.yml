@@ -79,4 +79,11 @@ jobs:
             push) base="$PUSH_BEFORE"; [ "${base#*[!0]}" = "$base" ] && base=HEAD^1 ;;
             *) base=origin/main ;;
           esac
+          # Loopy Bots is a separate npm project outside the pnpm workspace.
+          if [ -f standalone/package.json ] && ! git diff --quiet "$base"...HEAD -- standalone/; then
+            npm --prefix standalone ci --ignore-scripts --no-audit --no-fund
+            npm --prefix standalone run typecheck
+            npm --prefix standalone test
+            npm --prefix standalone run build
+          fi
           vp run check:changed "$base"
