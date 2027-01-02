@@ -4,6 +4,7 @@ import {
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import manifest from "../../package.json" with { type: "json" };
 import { Offline, Problem, SignInRequired } from "../problem.ts";
 import { mcpAddress, verifyHost, type Grant } from "./auth.ts";
 import {
@@ -54,7 +55,7 @@ export async function openT3(grant: Grant) {
   if (grant.expiresAt <= Date.now()) throw new SignInRequired();
   const host = await verifyHost(grant);
   const endpoint = mcpAddress(grant.endpoint);
-  const client = new Client({ name: "loopy-bots", version: "0.1.0" });
+  const client = new Client({ name: manifest.name, version: manifest.version });
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Authorization: "Bearer " + grant.token }, redirect: "error" },
     fetch: (url, init) => {
