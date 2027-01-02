@@ -9,6 +9,7 @@ import {
   Check,
   ChevronRight,
   CodeXml,
+  FileText,
   Copy,
   Monitor,
   Paperclip,
@@ -24,6 +25,7 @@ import type {
   Proposal,
   Snapshot,
 } from "../domain.ts";
+import { isFileMessage, type FileMessage } from "../documents.ts";
 import { activeChat, inChat } from "../chats.ts";
 import { isWorking, threadState } from "../t3/thread.ts";
 import { Question } from "./Question.tsx";
@@ -39,6 +41,7 @@ export interface ChatActions {
   model: () => void;
   subscription: () => void;
   bookmarks: () => void;
+  file: (file: FileMessage) => void;
   choose: (botId: string, linkId: string | null) => void;
   warn: (message: string) => void;
   confirm: (message: string, action: () => Promise<void>, label: string) => void;
@@ -73,7 +76,7 @@ const components: Components = {
     </span>
   ),
 };
-const RichText = memo(function RichText({ text }: { text: string }) {
+export const RichText = memo(function RichText({ text }: { text: string }) {
   return (
     <div className="prose">
       <Markdown remarkPlugins={[gfm]} skipHtml components={components}>
@@ -355,6 +358,24 @@ function BookmarkButton({ message, actions }: { message: PrivateMessage; actions
   );
 }
 
+export function FileCard({ file, open }: { file: FileMessage; open: (file: FileMessage) => void }) {
+  const { name, text } = file.document;
+  const words = text.trim().split(/\s+/).length;
+  return (
+    <button className="file-card" onClick={() => open(file)} aria-label={"Open " + name}>
+      <FileText />
+      <span>
+        <strong className="truncate">{name}</strong>
+        <small>
+          {name.toLowerCase().endsWith(".md") ? "Markdown" : "Text"} · {words}{" "}
+          {words === 1 ? "word" : "words"}
+        </small>
+      </span>
+      <ChevronRight />
+    </button>
+  );
+}
+
 export function SavedReplies({
   state,
   bot,
@@ -395,6 +416,7 @@ export function SavedReplies({
               <BookmarkButton message={item} actions={actions} />
             </div>
             <RichText text={item.text} />
+            {isFileMessage(item) && <FileCard file={item} open={actions.file} />}
           </article>
         );
       })}
@@ -417,6 +439,7 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
           !message.memory && <BookmarkButton message={message} actions={actions} />
         }
       />
+      {isFileMessage(message) && <FileCard file={message} open={actions.file} />}
       {message.brief && (
         <button className="file-label" onClick={() => setViewing(true)}>
           <Paperclip />

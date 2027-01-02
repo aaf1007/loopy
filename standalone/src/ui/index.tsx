@@ -4,6 +4,9 @@ import { ChevronRight, MessageCircle, Monitor, PanelLeft, X } from "lucide-react
 import { WorkPanel, workSignal } from "./WorkPanel.tsx";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
 import { ChatModelDialog, modelLabel } from "./ChatModel.tsx";
+import type { FileMessage } from "../documents.ts";
+import { engineNames } from "../engine.ts";
+import { FileView } from "./FileView.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { activeChat, inChat } from "../chats.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -19,6 +22,7 @@ import "./style.css";
 type Modal =
   | { type: "connect" | "settings" | "apps" | "bookmarks" | "chat-model" | "subscription" }
   | { type: "bot"; bot?: Bot }
+  | { type: "file"; file: FileMessage }
   | {
       type: "launch" | "attach";
       owner: string;
@@ -146,6 +150,7 @@ function App({ state }: { state: Snapshot }) {
     profile: () => open({ type: "bot", bot }),
     model: () => open({ type: "chat-model" }),
     subscription: () => open({ type: "subscription" }),
+    file: (file) => open({ type: "file", file }),
     bookmarks: () => open({ type: "bookmarks" }),
     choose: (botId, linkId) => {
       setSidebar(false);
@@ -227,6 +232,37 @@ function App({ state }: { state: Snapshot }) {
             </button>
           </div>
         </Dialog>
+      );
+    }
+    if (modal.type === "file") {
+      const { file } = modal;
+      const target = file.chatId ?? file.botId;
+      const existing = drafts[target];
+      const owner = file.engine ? engineNames[file.engine] : "Ollama";
+      const blocked =
+        file.engine !== bot.subscription?.engine
+          ? "Switch to " + owner + " to revise this file in its original conversation."
+          : existing?.text || existing?.brief || existing?.mode
+            ? "Finish your draft in the original chat before revising."
+            : state.replies[target] !== undefined
+              ? "Wait for the current reply before revising."
+              : undefined;
+      return (
+        <FileView
+          file={file}
+          messages={local.messages}
+          close={close}
+          blocked={blocked}
+          revise={(item) => {
+            actions.openChat(item.botId, item.chatId);
+            updateDraft(target, {
+              text: "Revise " + item.document.name + ". ",
+              brief: item.document,
+            });
+            close();
+            requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
+          }}
+        />
       );
     }
     if (modal.type === "chat-model" || modal.type === "subscription")
