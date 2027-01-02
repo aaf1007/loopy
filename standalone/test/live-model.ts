@@ -45,6 +45,8 @@ NodeTest.test(
         const panel = page.locator(".work-panel");
         const launch = async (prompt: string, title: string) => {
           await send(prompt);
+          await button("Review task").waitFor();
+          await proof(page, "coding-proposal");
           await button("Review task").click();
           await page.getByLabel("Title", { exact: true }).fill(title);
           NodeAssert.equal(await page.getByLabel("Instructions").inputValue(), prompt);
@@ -53,6 +55,7 @@ NodeTest.test(
             .getByLabel("Coding model")
             .selectOption(JSON.stringify({ instanceId: "pi", model: "ollama/" + model }));
           await page.getByLabel("Model and workspace").click();
+          await proof(page, "coding-review");
           await button("Start in T3").click();
           await page.getByRole("dialog").waitFor({ state: "hidden", timeout: 35000 });
           return page.locator(".task-update", { hasText: title });
@@ -87,13 +90,21 @@ NodeTest.test(
           await button("Rename").click();
           await page.getByRole("dialog").waitFor({ state: "hidden" });
 
-          const privateMessage =
-            "Give me a short opening line for my Cue demo. It edits video through captions.";
+          const privateMessage = "When is my Cue demo and what should I show first?";
+          const brief =
+            "My Cue demo starts at 10 AM in Room 207. Play the finished clip first, then hide a caption and export it again.";
+          await page.locator("#chat-file").setInputFiles({
+            name: "Demo plan.md",
+            mimeType: "text/markdown",
+            buffer: Buffer.from(brief),
+          });
+          await button("Remove attachment").waitFor();
           await send(privateMessage);
           await page.locator(".local-message .prose").waitFor({ timeout: 90000 });
+          await button("Demo plan.md").waitFor();
           await proof(page, "chat");
           const prompt =
-            "Fix this line in Cue so hidden captions stay out of exports. Show just the corrected JavaScript. Each cue has a boolean hidden field.\n\nconst exported = cues.map(cue => cue.text);";
+            "Fix this line in Cue. Use .filter() before .map() to skip captions where cue.hidden is true. Return just the corrected line.\n\nconst exported = cues.map(cue => cue.text);";
           const task = await launch(prompt, "Skip hidden captions");
           await button("T3 threads").click();
           await panel.getByText("Skip hidden captions").waitFor();
@@ -103,6 +114,10 @@ NodeTest.test(
           NodeAssert.match(result, /filter/);
           NodeAssert.match(result, /hidden/);
           NodeAssert.doesNotMatch(await page.locator(".bot-row.selected small").innerText(), /`/);
+          const first = await page.evaluate(() => window.loopy.snapshot());
+          const linked = first.local.links.find((link) => link.title === "Skip hidden captions")!;
+          const received = first.feeds[linked.id]!.preview;
+          NodeAssert.ok(received);
           await proof(page, "messenger");
 
           await panel.getByText("Skip hidden captions").click();
@@ -110,7 +125,8 @@ NodeTest.test(
           await target.waitFor();
           const draft = "How should I close the demo?";
           await input.fill(draft);
-          const followUp = "What is one test case for this filter? A single sentence, please.";
+          const followUp =
+            "If A is visible and B is hidden, what should the export contain? One sentence.";
           await target.fill(followUp);
           await target.press("Enter");
           await panel.locator(".row:not(.mine)").nth(1).waitFor({ timeout: 90000 });
@@ -118,7 +134,6 @@ NodeTest.test(
           NodeAssert.equal(await input.inputValue(), draft);
           await proof(page, "coding-thread");
           const state = await page.evaluate(async () => await window.loopy.snapshot());
-          const linked = state.local.links.find((link) => link.title === "Skip hidden captions")!;
           const shown = JSON.parse(await host.cli("thread", "show", linked.threadId, "--json"));
           NodeAssert.equal(shown.thread.model, "ollama/" + model);
           NodeAssert.equal(shown.thread.providerInstanceId, "pi");
@@ -129,15 +144,24 @@ NodeTest.test(
               .map((row: { text: string }) => row.text),
             [prompt, followUp],
           );
-          NodeAssert.ok(
-            shown.messages.some(
-              (row: { role: string; text: string }) =>
-                row.role === "assistant" && row.text.includes("hidden"),
-            ),
-          );
-          NodeAssert.ok(!JSON.stringify(shown.messages).includes("PRIVATE-NOTE"));
-          NodeAssert.ok(!JSON.stringify(shown.messages).includes(privateMessage));
-          NodeAssert.ok(!JSON.stringify(shown.messages).includes(draft));
+          const replies = shown.messages
+            .filter((row: { role: string }) => row.role === "assistant")
+            .map((row: { text: string }) => row.text.trim());
+          NodeAssert.equal(replies.length, 2);
+          NodeAssert.ok(replies[0].startsWith(received));
+          const latest = state.feeds[linked.id]!.preview;
+          NodeAssert.ok(latest && replies[1].startsWith(latest));
+          const transcript = JSON.stringify(shown.messages);
+          for (const privateText of [
+            "PRIVATE-NOTE",
+            privateMessage,
+            draft,
+            "Demo plan.md",
+            "Room 207",
+            brief,
+          ]) {
+            NodeAssert.ok(!transcript.includes(privateText), privateText);
+          }
         } catch (error) {
           await proof(page, "pi-failure");
           console.error(await page.locator("[role=alert],.toast,.status.bad").allTextContents());
