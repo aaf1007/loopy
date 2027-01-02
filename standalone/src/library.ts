@@ -8,6 +8,7 @@ import {
   type PrivateMessage,
 } from "./domain.ts";
 import { activeChat, inChat } from "./chats.ts";
+import { isFileMessage } from "./documents.ts";
 import { Problem } from "./problem.ts";
 import type { Target, Task } from "./t3/thread.ts";
 
@@ -227,7 +228,10 @@ export class Library {
     botId: string,
     role: PrivateMessage["role"],
     text: string,
-    details: Pick<PrivateMessage, "chatId" | "proposal" | "brief" | "memory" | "engine"> = {},
+    details: Pick<
+      PrivateMessage,
+      "chatId" | "proposal" | "brief" | "memory" | "engine" | "document"
+    > = {},
   ) {
     const { chatId } = details;
     this.checkChat(botId, chatId);
@@ -248,6 +252,14 @@ export class Library {
           )
         : this.data.chats;
     this.commit({ chats, messages: [...this.data.messages, message] });
+  }
+
+  document(id: string) {
+    const item = this.data.messages.find(
+      (message) => message.id === id && message.botId === this.data.selectedBot,
+    );
+    if (!item || !isFileMessage(item)) throw new Problem("That file is no longer available.");
+    return item.document;
   }
 
   bookmark(botId: string, chatId: string | undefined, messageId: string, saved: boolean) {

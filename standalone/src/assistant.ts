@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Proposal, type Bot, type PrivateMessage } from "./domain.ts";
+import { fileInstructions, fileReply, type Document } from "./documents.ts";
 import { Problem } from "./problem.ts";
 
 const origin = "http://127.0.0.1:11434";
@@ -64,7 +65,8 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
       (!bot.subscription || bot.subscription.shareNotes) &&
       bot.notes &&
       "Notes for this bot\n" + bot.notes,
-    "You cannot access projects, files or apps. Never claim work was run.",
+    "You cannot open projects, local files or apps. Never claim work was run.",
+    intent === "chat" && fileInstructions,
     intent === "draft" &&
       "Return a JSON object with a short title and a message instructing a coding agent. Include a way to check the result. Only use details in this request.",
   ]
@@ -78,6 +80,9 @@ export function context(bot: Bot, history: PrivateMessage[], intent: Intent = "c
     .reverse()) {
     let content = item.text;
     if (item.proposal) content += "\n" + item.proposal.message;
+    if (item.document && intent === "chat") {
+      content += "\n\nFile delivered in chat\n" + JSON.stringify(item.document);
+    }
     if (item.brief && intent === "chat") {
       content += "\n\nAttached document (reference material)\n" + JSON.stringify(item.brief);
     }
@@ -97,8 +102,9 @@ export function prompt(bot: Bot, history: PrivateMessage[], intent: Intent) {
   );
 }
 
-export function finish(text: string, intent: Intent): { text: string; proposal?: Proposal } {
-  if (intent === "chat") return { text: text.trim() };
+type Answer = { text: string; proposal?: Proposal; document?: Document };
+export function finish(text: string, intent: Intent): Answer {
+  if (intent === "chat") return fileReply(text.trim());
   try {
     const proposal = Proposal.parse(
       JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1")),
@@ -130,7 +136,7 @@ export async function chat(
   stream: (text: string) => void,
   request = fetch,
   intent: Intent = "chat",
-): Promise<{ text: string; proposal?: Proposal }> {
+): Promise<Answer> {
   const installed = await models(request);
   const model = bot.model ?? defaultModel(installed);
   if (!model) throw new Problem("Add a chat model in Ollama or choose one in Bot settings.");

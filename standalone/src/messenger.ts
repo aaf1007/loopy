@@ -1,5 +1,6 @@
 import type { reply as subscriptionReply } from "./subscription.ts";
 import { chat, finish, prompt } from "./assistant.ts";
+import { streamingText } from "./documents.ts";
 import { suggestHandoff } from "./handoff.ts";
 import { activeChat, inChat } from "./chats.ts";
 import { Connection, type Vault } from "./connection.ts";
@@ -313,7 +314,7 @@ export class Messenger {
       const mode = intent === "draft" ? "draft" : "chat";
       const stream = (part: string) => {
         if (mode === "draft" || reply.cancel.signal.aborted) return;
-        reply.text = part;
+        reply.text = streamingText(part);
         const { selectedBot } = this.#library.data;
         if (
           this.#visible &&
@@ -322,7 +323,7 @@ export class Messenger {
           selectedBot === botId &&
           Date.now() - last > 75
         ) {
-          this.#shell.update({ replyKey, reply: part });
+          this.#shell.update({ replyKey, reply: reply.text });
           last = Date.now();
         }
       };
@@ -340,6 +341,7 @@ export class Messenger {
       if (!reply.cancel.signal.aborted)
         this.#library.message(botId, "assistant", result.text, {
           engine,
+          document: result.document,
           proposal: result.proposal,
           chatId,
         });

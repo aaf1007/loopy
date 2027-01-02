@@ -158,6 +158,27 @@ async function start() {
   handle("loopy:snapshot", () => service.snapshot());
   handle("loopy:command", (input) => result(() => service.run(Command.parse(input))));
   handle("loopy:browse", (input) => result(() => service.browse(Browse.parse(input))));
+  handle("loopy:save-document", (id) =>
+    result(async () => {
+      if (typeof id !== "string") throw new Problem("Choose a file in chat.");
+      const file = library.document(id);
+      const ext = NodePath.extname(file.name).toLowerCase();
+      const save = await dialog.showSaveDialog(win, {
+        title: "Save a copy",
+        defaultPath: NodePath.join(app.getPath("downloads"), file.name),
+        filters: [{ name: ext === ".md" ? "Markdown" : "Text", extensions: [ext.slice(1)] }],
+      });
+      if (save.canceled || !save.filePath) return false;
+      if (NodePath.extname(save.filePath).toLowerCase() !== ext)
+        throw new Problem("Keep the " + ext + " extension when saving.");
+      try {
+        writePrivate(save.filePath, file.text);
+        return true;
+      } catch {
+        throw new Problem("Couldn’t save the file. Choose a writable location and try again.");
+      }
+    }),
+  );
   handle("loopy:account", (input) => result(() => account(Engine.parse(input))));
   handle("loopy:models", () => result(async () => models(await ollama.connect())));
   handle("loopy:local-t3", () => result(localT3));

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Engine, Subscription, type Account } from "./engine.ts";
+import { Document } from "./documents.ts";
 import { Brief } from "./brief.ts";
 import {
   Model,
@@ -40,6 +41,7 @@ const PrivateMessage = z.object({
   engine: Engine.optional(),
   proposal: Proposal.optional(),
   brief: Brief.optional(),
+  document: Document.optional(),
   memory: z.literal(true).optional(),
   saved: z.boolean().optional(),
   id: Id,
@@ -179,5 +181,6 @@ export interface Desktop {
   browse(input: Browse): Promise<Result<BrowseResult>>;
   models(): Promise<Result<string[]>>;
   account(engine: Engine): Promise<Result<Account>>;
+  saveDocument(messageId: string): Promise<Result<boolean>>;
   localT3(): Promise<Result<string>>;
 }
