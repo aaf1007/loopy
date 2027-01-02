@@ -1,0 +1,84 @@
+.question-form {
+  min-width: 0;
+}
+.question-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+}
+.question-field legend {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.question-prompt {
+  margin: -6px 0 0;
+  color: var(--text);
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.question-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.question-option:hover {
+  background: var(--hover);
+}
+.question-option input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.question-option-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.question-option-copy > span:first-child {
+  color: var(--text);
+}
+.question-description {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.question-custom {
+  color: var(--text);
+  font-size: 13px;
+}
+.question-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: var(--text);
+  background: var(--panel);
+  font: inherit;
+}
+.question-input:focus-visible,
+.question-option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.question-limit {
+  margin: -6px 0 0;
+  font-size: 12px;
+}
+.question-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.question-actions {
+  justify-content: flex-end;
+}

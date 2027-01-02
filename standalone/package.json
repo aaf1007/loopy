@@ -1,0 +1,49 @@
+{
+  "name": "loopy-bots",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A personal bot messenger that connects to T3 Code.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "esbuild src/main.ts src/preload.ts --bundle --platform=node --external:electron --format=cjs --out-extension:.js=.cjs --outdir=dist --legal-comments=linked && esbuild src/ui/index.tsx --bundle --platform=browser --outfile=dist/view.js --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=linked --minify",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "test:offline": "npm run build && node --test --test-concurrency=1 test/profile.e2e.ts test/conversations.e2e.ts test/panel.e2e.ts",
+    "test:desktop": "npm run build && node -e \"if (!process.env.LOOPY_TEST_APP) require('electron')\" && node --test test/*.e2e.ts",
+    "package:mac": "npm run build && node scripts/package-mac.ts",
+    "test:local": "npm run build && node --test test/local-chat.ts",
+    "test:everyday": "npm run build && node --test test/everyday.ts",
+    "test:pi": "npm run build && node --test test/live-model.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "lucide-react": "0.564.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "24.12.4",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.3",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.64.1",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@electron/asar": {
+      "glob": "15.0.21"
+    }
+  },
+  "engines": {
+    "node": ">=24.12"
+  },
+  "productName": "Loopy Bots"
+}

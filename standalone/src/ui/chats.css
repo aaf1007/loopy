@@ -1,0 +1,127 @@
+.identity {
+  anchor-name: --chat-title;
+}
+.chat-menu {
+  position: fixed;
+  position-anchor: --chat-title;
+  inset: auto;
+  top: calc(anchor(bottom) + 7px);
+  left: clamp(12px, anchor(center) - 147px, 100% - 306px);
+  margin: 0;
+  padding: 6px;
+  width: min(294px, 100% - 24px);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+.chat-menu p {
+  padding: 5px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-menu > button,
+.chat-option > button:first-child {
+  width: 100%;
+  padding: 9px;
+  justify-content: flex-start;
+  border-radius: 10px;
+  gap: 10px;
+}
+.chat-menu svg {
+  width: 16px;
+  height: 16px;
+}
+.chat-list {
+  max-height: min(42dvh, 325px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.chat-option {
+  display: flex;
+  align-items: center;
+}
+.chat-option > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.chat-option > button i {
+  margin: 0 4.5px;
+}
+.chat-option > button i:not(.signal) {
+  margin: 0 8px;
+}
+.chat-option button[aria-current],
+.chat-menu button:hover {
+  background: var(--hover);
+}
+.chat-option .icon svg {
+  width: 14px;
+  height: 14px;
+}
+.chat-option [data-tip]::after {
+  display: none;
+}
+.draft-chip,
+.file-label {
+  max-width: calc(100% - 18px);
+}
+.file-label {
+  margin: 4px 9px 0 auto;
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.file-label svg {
+  width: 13px;
+  height: 13px;
+}
+.memory-link {
+  margin: 5px 0 0 9px;
+  font-size: 12px;
+}
+.file-label:hover {
+  color: var(--text);
+}
+.file-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  font:
+    13px/1.55 ui-monospace,
+    Menlo,
+    monospace;
+  margin: 0;
+}
+.saved-reply {
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.saved-reply + .saved-reply {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 12px;
+}
+.saved-reply .between {
+  margin-bottom: 6px;
+}
+.saved-reply .inline-action {
+  min-width: 0;
+  font-size: 13px;
+}
+.saved-reply .prose {
+  user-select: text;
+}
+.saved-reply [data-tip]::after {
+  right: 0;
+}
