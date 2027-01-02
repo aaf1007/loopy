@@ -204,3 +204,23 @@ NodeTest.test("reading a different chat’s T3 thread marks only that thread see
   NodeAssert.equal(store.link(one.id, host).delivery?.unread, false);
   NodeAssert.equal(store.link(two.id, host).delivery?.unread, true);
 });
+
+NodeTest.test("saved replies stay with the bot, preserve the source, and clear with it", (t) => {
+  const file = fixture(t);
+  const store = new Library(file);
+  const chat = store.newChat("loopy");
+  store.message("loopy", "assistant", "Three beats", { chatId: chat.id });
+  const id = store.data.messages[0]!.id;
+  NodeAssert.throws(() => store.bookmark("bolt", chat.id, id, true));
+  NodeAssert.throws(() => store.bookmark("loopy", undefined, id, true));
+  store.bookmark("loopy", chat.id, id, true);
+  const restored = new Library(file);
+  const reply = restored.data.messages[0]!;
+  NodeAssert.ok(reply.saved);
+  NodeAssert.equal(reply.chatId, chat.id);
+  restored.bookmark("loopy", chat.id, id, false);
+  NodeAssert.equal(restored.data.messages[0]?.saved, false);
+  restored.bookmark("loopy", chat.id, id, true);
+  restored.clear("loopy", chat.id);
+  NodeAssert.deepEqual(new Library(file).data.messages, []);
+});

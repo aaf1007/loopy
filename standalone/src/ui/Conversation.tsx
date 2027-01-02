@@ -4,6 +4,8 @@ import gfm from "remark-gfm";
 import {
   ArrowDown,
   ArrowUpRight,
+  Bookmark,
+  BookmarkCheck,
   Check,
   ChevronRight,
   CodeXml,
@@ -25,7 +27,7 @@ import type {
 import { activeChat, inChat } from "../chats.ts";
 import { isWorking, threadState } from "../t3/thread.ts";
 import { Question } from "./Question.tsx";
-import { clock, errorMessage, IconButton, run } from "./shared.tsx";
+import { clock, Dialog, errorMessage, IconButton, run } from "./shared.tsx";
 
 export interface ChatActions {
   task: (draft?: Partial<Proposal>, clearComposer?: boolean, proposalId?: string) => void;
@@ -34,6 +36,7 @@ export interface ChatActions {
   attach: () => void;
   connect: () => void;
   profile: () => void;
+  bookmarks: () => void;
   choose: (botId: string, linkId: string | null) => void;
   warn: (message: string) => void;
   confirm: (message: string, action: () => Promise<void>, label: string) => void;
@@ -85,6 +88,7 @@ function Bubble({
   children,
   raw,
   task,
+  bookmark,
 }: {
   text: string;
   mine: boolean;
@@ -92,6 +96,7 @@ function Bubble({
   children?: ReactNode;
   raw?: boolean;
   task?: () => void;
+  bookmark?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -117,6 +122,7 @@ function Bubble({
           >
             {copied ? <Check /> : <Copy />}
           </button>
+          {bookmark}
           {task && (
             <IconButton title="Use message in a T3 task" onClick={task}>
               <CodeXml />
@@ -309,7 +315,74 @@ function dateLabel(timestamp: number) {
   return (date.toDateString() === new Date().toDateString() ? "Today, " : "") + clock(timestamp);
 }
 
+function BookmarkButton({ message, actions }: { message: PrivateMessage; actions: ChatActions }) {
+  return (
+    <IconButton
+      title={message.saved ? "Remove from saved replies" : "Save reply"}
+      onClick={() => {
+        void run({
+          type: "bookmark",
+          messageId: message.id,
+          botId: message.botId,
+          chatId: message.chatId,
+          saved: !message.saved,
+        }).catch((error) => actions.warn(errorMessage(error)));
+      }}
+    >
+      {message.saved ? <BookmarkCheck /> : <Bookmark />}
+    </IconButton>
+  );
+}
+
+export function SavedReplies({
+  state,
+  bot,
+  actions,
+  close,
+}: {
+  state: Snapshot;
+  bot: Bot;
+  actions: ChatActions;
+  close: () => void;
+}) {
+  const saved = state.local.messages
+    .filter((item) => item.botId === bot.id && item.saved)
+    .reverse();
+  return (
+    <Dialog title={"Saved replies · " + bot.name} close={close}>
+      {!saved.length && (
+        <p className="muted">
+          Use the bookmark beside a reply to keep it here. Saved replies stay with this bot on your
+          Mac.
+        </p>
+      )}
+      {saved.map((item) => {
+        const source = state.local.chats.find((chat) => chat.id === item.chatId);
+        return (
+          <article className="saved-reply" key={item.id}>
+            <div className="between">
+              <button
+                className="inline-action"
+                onClick={() => {
+                  actions.openChat(item.botId, item.chatId);
+                  close();
+                }}
+              >
+                <span className="truncate">{source?.title || "Main chat"}</span>
+                <ChevronRight />
+              </button>
+              <BookmarkButton message={item} actions={actions} />
+            </div>
+            <RichText text={item.text} />
+          </article>
+        );
+      })}
+    </Dialog>
+  );
+}
+
 function LocalMessage({ message, actions }: { message: PrivateMessage; actions: ChatActions }) {
+  const [viewing, setViewing] = useState(false);
   return (
     <div className="local-message">
       <Bubble
@@ -317,12 +390,28 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
         mine={message.role === "user"}
         date={message.createdAt}
         task={message.proposal ? undefined : () => actions.task({ message: message.text })}
+        bookmark={
+          message.role === "assistant" &&
+          !message.proposal &&
+          !message.memory && <BookmarkButton message={message} actions={actions} />
+        }
       />
       {message.brief && (
-        <div className="file-label">
+        <button className="file-label" onClick={() => setViewing(true)}>
           <Paperclip />
           <span className="truncate">{message.brief.name}</span>
-        </div>
+        </button>
+      )}
+      {viewing && message.brief && (
+        <Dialog title={message.brief.name} close={() => setViewing(false)}>
+          <pre className="file-text">{message.brief.text}</pre>
+        </Dialog>
+      )}
+      {message.saved && (
+        <button className="inline-action memory-link" onClick={actions.bookmarks}>
+          <BookmarkCheck />
+          Saved
+        </button>
       )}
       {message.memory && (
         <button className="inline-action memory-link" onClick={actions.profile}>

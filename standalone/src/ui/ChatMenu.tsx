@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  Bookmark,
   Check,
   ChevronDown,
   MessageCirclePlus,
@@ -59,7 +60,7 @@ export function ChatMenu({
               title="Delete conversation"
               onClick={() =>
                 actions.confirm(
-                  "Delete this conversation and its messages? Linked T3 work will move to the main chat. Your bot’s notes will stay.",
+                  "Delete this conversation, its messages and its saved replies? Linked T3 work will move to the main chat. Your bot’s notes will stay.",
                   async () => {
                     await run({ type: "deleteChat", botId: bot.id, chatId: chat.id });
                     forget(chat.id);
@@ -104,6 +105,10 @@ export function ChatMenu({
         <button onClick={actions.newChat}>
           <MessageCirclePlus />
           New conversation
+        </button>
+        <button onClick={actions.bookmarks}>
+          <Bookmark />
+          Saved replies
         </button>
         <button onClick={actions.profile}>
           <SlidersHorizontal />

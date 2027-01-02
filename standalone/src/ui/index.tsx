@@ -9,14 +9,14 @@ import { Avatar } from "./Avatar.tsx";
 import { BotEditor } from "./BotEditor.tsx";
 import { Connection } from "./Connection.tsx";
 import { Composer, type Draft } from "./Composer.tsx";
-import { type ChatActions, Conversation } from "./Conversation.tsx";
+import { type ChatActions, Conversation, SavedReplies } from "./Conversation.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { Tasks } from "./Tasks.tsx";
 import { Dialog, errorMessage, IconButton, run, value } from "./shared.tsx";
 import "./style.css";
 
 type Modal =
-  | { type: "connect" | "settings" | "apps" }
+  | { type: "connect" | "settings" | "apps" | "bookmarks" }
   | { type: "bot"; bot?: Bot }
   | {
       type: "launch" | "attach";
@@ -141,6 +141,7 @@ function App({ state }: { state: Snapshot }) {
     },
     connect: () => open({ type: "connect" }),
     profile: () => open({ type: "bot", bot }),
+    bookmarks: () => open({ type: "bookmarks" }),
     choose: (botId, linkId) => {
       setSidebar(false);
       setQuery(false);
@@ -256,6 +257,8 @@ function App({ state }: { state: Snapshot }) {
         </Dialog>
       );
     }
+    if (modal.type === "bookmarks")
+      return <SavedReplies state={state} bot={bot} actions={actions} close={close} />;
     if (modal.type === "apps") {
       const status = {
         connected: host.label || "Connected",
@@ -342,7 +345,7 @@ function App({ state }: { state: Snapshot }) {
                 actions.confirm(
                   "Clear the messages in this conversation with " +
                     bot.name +
-                    "? Notes and T3 threads will stay.",
+                    "? Saved replies in this conversation will also be removed. Notes and T3 threads will stay.",
                   () => run({ type: "clear", botId: bot.id, chatId }),
                   "Clear private chat",
                 )

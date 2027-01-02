@@ -90,3 +90,38 @@
   margin: 5px 0 0 9px;
   font-size: 12px;
 }
+.file-label:hover {
+  color: var(--text);
+}
+.file-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  font:
+    13px/1.55 ui-monospace,
+    Menlo,
+    monospace;
+  margin: 0;
+}
+.saved-reply {
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.saved-reply + .saved-reply {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 12px;
+}
+.saved-reply .between {
+  margin-bottom: 6px;
+}
+.saved-reply .inline-action {
+  min-width: 0;
+  font-size: 13px;
+}
+.saved-reply .prose {
+  user-select: text;
+}
+.saved-reply [data-tip]::after {
+  right: 0;
+}
