@@ -202,6 +202,7 @@ small,
   transition: visibility 0s linear 0.45s;
 }
 .right [data-tip]::after,
+.toast [data-tip]::after,
 .sidebar-title [data-tip]::after,
 .actions [data-tip]::after,
 .connection-bar [data-tip]::after,

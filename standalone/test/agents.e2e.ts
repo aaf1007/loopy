@@ -23,6 +23,10 @@ case "$*" in
     echo '{"type":"turn.completed"}';;
   *"--print"*)
     cat > "$HOME/claude.request"
+    if [ -e "$HOME/declined" ]; then
+      echo '{"type":"result","subtype":"error","is_error":true,"result":"oauth_org_not_allowed"}'
+      exit 1
+    fi
     echo '{"type":"result","subtype":"success","is_error":false,"result":"An afternoon visit"}';;
   *) exit 2;;
 esac`;
@@ -67,6 +71,18 @@ NodeTest.test(
         await page.locator("main .local-message").getByText("An afternoon visit").waitFor();
         const request = await NodeFSP.readFile(home + "/claude.request", "utf8");
         NodeAssert.doesNotMatch(request, /FOR CODEX ONLY|short walk/);
+        await NodeFSP.writeFile(home + "/declined", "");
+        await input.fill("Try again later");
+        await input.press("Enter");
+        await page.getByRole("alert").filter({ hasText: "declined this subscription" }).waitFor();
+        NodeAssert.equal(await input.inputValue(), "Try again later");
+        await page.getByText("No reply · Excluded from later messages").waitFor();
+        await proof(page, "plan-declined");
+        await app.resize([390, 600]);
+        await proof(page, "plan-declined-narrow");
+        await button("Dismiss message").click();
+        await input.fill("");
+        await app.resize([1120, 780]);
         await picker.click();
         await button("ChatGPT").click();
         await button("Use ChatGPT").click();
