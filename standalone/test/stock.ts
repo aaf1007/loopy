@@ -77,7 +77,10 @@ async function gitIdentity(env: NodeJS.ProcessEnv, key: string) {
   return value;
 }
 
-export async function withStock<T>(runStock: (fixture: Stock) => Promise<T>): Promise<T> {
+export async function withStock<T>(
+  runStock: (fixture: Stock) => Promise<T>,
+  pi?: { model: string; ollama: URL },
+): Promise<T> {
   const t3 = requiredPath("LOOPY_TEST_T3");
   const replay = requiredPath("LOOPY_TEST_REPLAY");
   const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "loopy-bots-stock-"));
@@ -121,6 +124,37 @@ export async function withStock<T>(runStock: (fixture: Stock) => Promise<T>): Pr
       "#!/bin/sh\necho 'stock fixture has no paid model' >&2\nexit 1\n",
       { mode: 0o700 },
     );
+    if (pi) {
+      if (pi.ollama.protocol !== "http:" || pi.ollama.hostname !== "127.0.0.1")
+        throw new Error("The test model must be local.");
+      const agent = NodePath.join(home, ".pi", "agent");
+      env.PI_CODING_AGENT_DIR = agent;
+      env.PI_OFFLINE = "1";
+      env.PI_TELEMETRY = "0";
+      await NodeFSP.mkdir(agent, { recursive: true });
+      await NodeFSP.writeFile(
+        NodePath.join(agent, "settings.json"),
+        JSON.stringify({
+          defaultProvider: "ollama",
+          defaultModel: pi.model,
+          enableInstallTelemetry: false,
+        }),
+      );
+      await NodeFSP.writeFile(
+        NodePath.join(agent, "models.json"),
+        JSON.stringify({
+          providers: {
+            ollama: {
+              baseUrl: pi.ollama.origin + "/v1",
+              api: "openai-completions",
+              apiKey: "ollama",
+              compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
+              models: [{ id: pi.model, reasoning: false, contextWindow: 16384, maxTokens: 1024 }],
+            },
+          },
+        }),
+      );
+    }
     await NodeFSP.mkdir(NodePath.join(host, "userdata"), { recursive: true });
     await NodeFSP.writeFile(
       NodePath.join(host, "userdata", "settings.json"),
@@ -144,6 +178,19 @@ export async function withStock<T>(runStock: (fixture: Stock) => Promise<T>): Pr
               ],
             ),
           ),
+          ...(pi && {
+            pi: {
+              driver: "pi",
+              displayName: "Pi on this Mac",
+              enabled: true,
+              config: {
+                enabled: true,
+                binaryPath: requiredPath("LOOPY_TEST_PI"),
+                launchArgs:
+                  "--no-extensions --no-tools --no-skills --no-context-files --offline --no-approve",
+              },
+            },
+          }),
         },
       }),
     );
