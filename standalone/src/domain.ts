@@ -181,6 +181,9 @@ export interface Desktop {
   run(command: Command): Promise<Result<void>>;
   browse(input: Browse): Promise<Result<BrowseResult>>;
   models(): Promise<Result<string[]>>;
+  setupGuide(engine: Engine): Promise<Result<void>>;
+  startLogin(engine: Engine): Promise<Result<void>>;
+  stopLogin(): Promise<void>;
   account(engine: Engine): Promise<Result<Account>>;
   saveDocument(messageId: string): Promise<Result<boolean>>;
   localT3(): Promise<Result<string>>;

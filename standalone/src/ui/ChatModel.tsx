@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, ChevronDown, Cloud, Laptop, RefreshCw } from "lucide-react";
 import {
   engineNames,
@@ -31,6 +31,73 @@ export function ModelButton({ bot, open }: { bot: Bot; open: () => void }) {
       <span className="truncate">{name}</span>
       <ChevronDown />
     </button>
+  );
+}
+
+function Setup({ account, refresh }: { account: Account; refresh: () => void }) {
+  const active = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const cli = account.engine === "codex" ? "Codex" : "Claude Code";
+  useEffect(
+    () => () => {
+      if (active.current) void window.loopy.stopLogin();
+      active.current = false;
+    },
+    [],
+  );
+  async function signIn() {
+    if (starting) return;
+    setStarting(true);
+    active.current = true;
+    setError("");
+    try {
+      value(await window.loopy.startLogin(account.engine));
+      if (active.current) refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      active.current = false;
+      setStarting(false);
+    }
+  }
+  return (
+    <div className="stack bot-field">
+      {starting && (
+        <p className="hint" role="status">
+          Complete sign-in in the browser opened by {cli}.
+        </p>
+      )}
+      <div className="actions">
+        {account.state === "signedOut" &&
+          (starting ? (
+            <button type="button" className="secondary" onClick={refresh}>
+              Cancel sign-in
+            </button>
+          ) : (
+            <button type="button" className="secondary" onClick={() => void signIn()}>
+              Sign in through {cli}
+            </button>
+          ))}
+        <button
+          type="button"
+          className="inline-action"
+          onClick={() =>
+            void window.loopy
+              .setupGuide(account.engine)
+              .then(value)
+              .catch((e) => setError(errorMessage(e)))
+          }
+        >
+          {cli} setup guide
+        </button>
+      </div>
+      {error && (
+        <p role="alert">
+          {error} {account.state === "signedOut" && statusText(account)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -87,7 +154,11 @@ export function useChatModel(bot?: Bot, suggest?: Engine) {
           <div className="check-account">
             <span role="status">
               {account?.state === "signedIn" && <CheckCircle2 />}
-              {account ? statusText(account) : "Checking sign-in…"}
+              {account?.state === "signedOut"
+                ? "Sign in to use your subscription."
+                : account
+                  ? statusText(account)
+                  : "Checking sign-in…"}
             </span>
             <button
               type="button"
@@ -100,6 +171,9 @@ export function useChatModel(bot?: Bot, suggest?: Engine) {
               <RefreshCw /> Check again
             </button>
           </div>
+          {account && account.state !== "signedIn" && (
+            <Setup key={account.engine} account={account} refresh={() => setAccount(undefined)} />
+          )}
           {account?.state === "signedIn" && (
             <>
               <label htmlFor="chat-model">Model</label>

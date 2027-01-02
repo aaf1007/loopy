@@ -2,10 +2,14 @@ import * as NodeAssert from "node:assert/strict";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeTest from "node:test";
 import { inScratch } from "../src/accounts.ts";
-import { startApp } from "./desktop.ts";
+import { proof, startApp } from "./desktop.ts";
 
 const agent = `#!/bin/sh
 case "$*" in
+  "login")
+    if [ -e "$HOME/pause" ]; then exec sleep 120; fi
+    if [ ! -e "$HOME/expired" ]; then exit 2; fi
+    rm "$HOME/expired";;
   "login status")
     if [ -e "$HOME/expired" ]; then echo "Not logged in" >&2; exit 1; fi
     echo "Logged in using ChatGPT" >&2;;
@@ -81,3 +85,34 @@ NodeTest.test(
     });
   },
 );
+
+NodeTest.test("login is explicit and cancellable, then refreshes the installed agent", async () => {
+  await inScratch(async (root) => {
+    const home = root + "/home";
+    await NodeFSP.mkdir(home + "/.local/bin", { recursive: true });
+    await NodeFSP.writeFile(home + "/.local/bin/codex", agent, { mode: 0o700 });
+    await NodeFSP.writeFile(home + "/expired", "");
+    await NodeFSP.writeFile(home + "/pause", "");
+    const app = await startApp(root);
+    const button = (name: string) => app.page.getByRole("button", { name, exact: true });
+    try {
+      await button("Use ChatGPT or Claude").click();
+      await button("Sign in through Codex").waitFor();
+      NodeAssert.ok(await button("Use ChatGPT").isDisabled());
+      await proof(app.page, "sign-in");
+      await button("Codex setup guide").click();
+      NodeAssert.equal(await app.nextURL(), "https://developers.openai.com/codex/cli/");
+      await button("Sign in through Codex").click();
+      await button("Cancel sign-in").click();
+      await button("Sign in through Codex").waitFor();
+      await NodeFSP.unlink(home + "/pause");
+      await button("Sign in through Codex").click();
+      await app.page.getByText("Signed in through Codex").waitFor();
+      await button("Use ChatGPT").click();
+      await app.page.getByRole("button", { name: /^Chat model, ChatGPT/ }).waitFor();
+      await NodeAssert.rejects(NodeFSP.stat(home + "/codex.request"));
+    } finally {
+      await app.close();
+    }
+  });
+});

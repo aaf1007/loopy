@@ -4,6 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { z } from "zod";
+import { Problem } from "./problem.ts";
 import { Subscription, type Account, type Engine } from "./engine.ts";
 
 export const claudeOptions = ["--safe-mode", "--setting-sources", ""];
@@ -60,7 +61,14 @@ function probe(cli: Installation, cwd: string, args: string[]) {
       NodeChildProcess.execFile(
         cli.path,
         args,
-        { env: cli.env, cwd, timeout: 8000, maxBuffer: 4_000_000, encoding: "utf8" },
+        {
+          env: cli.env,
+          cwd,
+          timeout: 8000,
+          killSignal: "SIGKILL",
+          maxBuffer: 4_000_000,
+          encoding: "utf8",
+        },
         (error, stdout, stderr) =>
           resolve({ code: error ? (error.code ?? null) : 0, stdout, stderr }),
       ).stdin?.end();
@@ -131,5 +139,30 @@ export async function account(engine: Engine, cli = installation(engine)): Promi
   return inScratch(async (cwd) => {
     const state = await signIn(cli, cwd);
     return { engine, state, models: state === "signedIn" ? await choices(cli, cwd) : [] };
+  });
+}
+
+// The installed CLI owns the browser flow. No login URLs, codes or credentials cross the bridge.
+export async function startLogin(engine: Engine, signal: AbortSignal, cli = installation(engine)) {
+  if (!cli) throw new Problem("Install the agent first.");
+  return inScratch(async (cwd) => {
+    const state = await signIn(cli, cwd);
+    if (state === "signedIn" || signal.aborted) return;
+    if (state !== "signedOut")
+      throw new Problem("Check your account in the installed agent first.");
+    const args = engine === "codex" ? ["login"] : [...claudeOptions, "auth", "login"];
+    const failed = new Problem("Sign-in didn’t finish. Try the Terminal command and check again.");
+    await new Promise<void>((resolve, reject) => {
+      const child = NodeChildProcess.spawn(cli.path, args, {
+        cwd,
+        env: cli.env,
+        stdio: "ignore",
+        signal,
+        timeout: 180_000,
+        killSignal: "SIGKILL",
+      });
+      child.on("error", () => (signal.aborted ? resolve() : reject(failed)));
+      child.on("close", (code) => (code === 0 || signal.aborted ? resolve() : reject(failed)));
+    });
   });
 }

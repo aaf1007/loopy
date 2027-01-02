@@ -14,7 +14,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
-import { account } from "./accounts.ts";
+import { account, startLogin } from "./accounts.ts";
 import { Engine } from "./engine.ts";
 import { reply } from "./subscription.ts";
 import { models } from "./assistant.ts";
@@ -178,6 +178,34 @@ async function start() {
         throw new Problem("Couldn’t save the file. Choose a writable location and try again.");
       }
     }),
+  );
+  let login: AbortController | undefined;
+  function stopLogin() {
+    login?.abort();
+  }
+  app.once("before-quit", stopLogin);
+  win.webContents.on("render-process-gone", stopLogin);
+  handle("loopy:stop-login", stopLogin);
+  handle("loopy:login", (input) =>
+    result(async () => {
+      const engine = Engine.parse(input);
+      if (login) throw new Problem("Finish the current sign-in first.");
+      login = new AbortController();
+      try {
+        await startLogin(engine, login.signal);
+      } finally {
+        login = undefined;
+      }
+    }),
+  );
+  handle("loopy:setup-guide", (input) =>
+    result(() =>
+      shell.openExternal(
+        Engine.parse(input) === "codex"
+          ? "https://developers.openai.com/codex/cli/"
+          : "https://code.claude.com/docs/en/setup",
+      ),
+    ),
   );
   handle("loopy:account", (input) => result(() => account(Engine.parse(input))));
   handle("loopy:models", () => result(async () => models(await ollama.connect())));
