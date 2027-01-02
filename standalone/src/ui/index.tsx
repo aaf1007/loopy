@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
-  ChevronDown,
   ChevronLeft,
   CodeXml,
   Link2Off,
@@ -11,7 +10,8 @@ import {
   X,
 } from "lucide-react";
 import type { Bot, Command, Proposal, Snapshot } from "../domain.ts";
-import { Avatar } from "./Avatar.tsx";
+import { ChatMenu } from "./ChatMenu.tsx";
+import { activeChat, inChat } from "../chats.ts";
 import { BotEditor } from "./BotEditor.tsx";
 import { Connection } from "./Connection.tsx";
 import { type ChatActions, Composer, Conversation, Status } from "./Conversation.tsx";
@@ -23,7 +23,14 @@ import "./style.css";
 type Modal =
   | { type: "connect" | "settings" }
   | { type: "bot"; bot?: Bot }
-  | { type: "launch" | "attach"; owner: string; draft?: Partial<Proposal>; clearKey?: string }
+  | {
+      type: "launch" | "attach";
+      owner: string;
+      chatId?: string;
+      proposalId?: string;
+      draft?: Partial<Proposal>;
+      clearKey?: string;
+    }
   | { type: "confirm"; message: string; action: () => Promise<void>; label: string };
 
 function App({ state }: { state: Snapshot }) {
@@ -31,7 +38,8 @@ function App({ state }: { state: Snapshot }) {
   const bot = local.bots.find((item) => item.id === local.selectedBot) ?? local.bots[0]!;
   const link = local.links.find((item) => item.id === local.selectedLink && item.botId === bot.id);
   const feed = link && state.feeds[link.id];
-  const key = link?.id ?? bot.id;
+  const chatId = activeChat(local, bot.id)?.id;
+  const key = link?.id ?? chatId ?? bot.id;
   const [modal, setModal] = useState<Modal>();
   const [query, setQuery] = useState(false);
   const [sidebar, setSidebar] = useState(false);
@@ -61,9 +69,22 @@ function App({ state }: { state: Snapshot }) {
   }
 
   const actions: ChatActions = {
-    task: (draft, clear) =>
-      open({ type: "launch", owner: bot.id, draft, clearKey: clear ? key : undefined }),
-    attach: () => open({ type: "attach", owner: bot.id }),
+    task: (draft, clear, proposalId) =>
+      open({
+        type: "launch",
+        owner: bot.id,
+        chatId,
+        proposalId,
+        draft,
+        clearKey: clear ? key : undefined,
+      }),
+    attach: () => open({ type: "attach", owner: bot.id, chatId }),
+    newChat: () => send({ type: "newChat", botId: bot.id }),
+    openChat: (botId, target) => {
+      setSidebar(false);
+      setQuery(false);
+      send({ type: "openChat", botId, chatId: target });
+    },
     connect: () => open({ type: "connect" }),
     profile: () => open({ type: "bot", bot }),
     choose: (botId, linkId) => {
@@ -83,7 +104,8 @@ function App({ state }: { state: Snapshot }) {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (modal || event.isComposing) return;
+      if (modal || event.isComposing || document.querySelector("dialog[open],:popover-open"))
+        return;
       if (event.key === "Escape") {
         if (sidebar || query) {
           setSidebar(false);
@@ -94,7 +116,8 @@ function App({ state }: { state: Snapshot }) {
       if (!event.metaKey && !event.ctrlKey) return;
       switch (event.key.toLowerCase()) {
         case "n":
-          actions.task();
+          if (event.shiftKey) actions.task();
+          else actions.newChat();
           break;
         case "k":
           setSidebar(true);
@@ -218,13 +241,13 @@ function App({ state }: { state: Snapshot }) {
             </p>
             <button
               className="danger"
-              disabled={!local.messages.some((item) => item.botId === bot.id)}
+              disabled={!local.messages.some(inChat(bot.id, chatId))}
               onClick={() =>
                 actions.confirm(
-                  "Clear all private messages with " +
+                  "Clear the messages in this conversation with " +
                     bot.name +
                     "? Notes and T3 threads will stay.",
-                  () => run({ type: "clear", botId: bot.id }),
+                  () => run({ type: "clear", botId: bot.id, chatId }),
                   "Clear private chat",
                 )
               }
@@ -264,12 +287,13 @@ function App({ state }: { state: Snapshot }) {
           <Tasks
             state={state}
             owner={modal.owner}
+            chatId={modal.chatId}
+            proposalId={modal.proposalId}
             mode={modal.type}
             draft={modal.draft}
             close={close}
             done={() => {
               if (modal.clearKey) setDraft(modal.clearKey, "");
-              if (modal.type === "launch") actions.choose(modal.owner, null);
               setModal(undefined);
             }}
           />
@@ -307,21 +331,13 @@ function App({ state }: { state: Snapshot }) {
             )}
             {feed?.thread && <Status feed={feed} />}
           </div>
-          <button
-            className="identity"
-            data-tip="Bot settings"
-            aria-label={"Edit " + bot.name}
-            onClick={actions.profile}
-          >
-            <Avatar face={bot.avatar} size={22} />
-            <b className="truncate">{bot.name}</b>
-            {link && (
-              <span className="truncate">
-                {link.project} · {feed?.thread?.title ?? link.title}
-              </span>
-            )}
-            <ChevronDown />
-          </button>
+          <ChatMenu
+            key={bot.id}
+            local={local}
+            bot={bot}
+            actions={actions}
+            forget={(id) => setDraft(id, "")}
+          />
           <div className="top-tools right">
             {link ? (
               <>

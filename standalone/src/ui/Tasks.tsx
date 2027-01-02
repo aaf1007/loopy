@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ChevronRight, FolderGit2, GitBranch, MessageCircle, RefreshCw } from "lucide-react";
 import type { BrowseResult, Proposal, Snapshot } from "../domain.ts";
+import { namedProject } from "../handoff.ts";
 import type { Model } from "../t3/thread.ts";
 import { Avatar } from "./Avatar.tsx";
 import { availableModel, ModelPicker } from "./ModelPicker.tsx";
@@ -9,6 +10,8 @@ import { clock, errorMessage, IconButton, run, value } from "./shared.tsx";
 export function Tasks({
   state,
   owner,
+  chatId,
+  proposalId,
   mode,
   draft,
   close,
@@ -16,6 +19,8 @@ export function Tasks({
 }: {
   state: Snapshot;
   owner: string;
+  chatId?: string;
+  proposalId?: string;
   mode: "launch" | "attach";
   draft?: Partial<Proposal>;
   close: () => void;
@@ -24,7 +29,10 @@ export function Tasks({
   const { projects, providers, host } = state;
   const bot = state.local.bots.find((item) => item.id === owner)!;
   const [chosen, setProject] = useState<string>();
-  const projectId = chosen ?? (projects.length === 1 ? projects[0]!.id : "");
+  const projectId =
+    chosen ??
+    namedProject(draft?.message ?? "", projects)?.id ??
+    (projects.length === 1 ? projects[0]!.id : "");
   const [title, setTitle] = useState(draft?.title ?? "");
   const [message, setMessage] = useState(draft?.message ?? "");
   const [model, setModel] = useState<Model | undefined>(() => {
@@ -75,6 +83,8 @@ export function Tasks({
       await run({
         type: "launch",
         botId: owner,
+        chatId,
+        proposalId,
         environmentId,
         task: {
           title: title.trim() || placeholder,
@@ -184,6 +194,7 @@ export function Tasks({
                             : {
                                 type: "attach",
                                 botId: owner,
+                                chatId,
                                 environmentId,
                                 projectId,
                                 threadId: thread.threadId,

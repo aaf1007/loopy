@@ -28,13 +28,16 @@ import type {
   Proposal,
   Snapshot,
 } from "../domain.ts";
+import { activeChat, inChat } from "../chats.ts";
 import { isWorking, threadState } from "../t3/thread.ts";
 import { Avatar } from "./Avatar.tsx";
 import { Question } from "./Question.tsx";
 import { clock, errorMessage, IconButton, run } from "./shared.tsx";
 
 export interface ChatActions {
-  task: (draft?: Partial<Proposal>, clearComposer?: boolean) => void;
+  task: (draft?: Partial<Proposal>, clearComposer?: boolean, proposalId?: string) => void;
+  newChat: () => void;
+  openChat: (botId: string, chatId?: string) => void;
   attach: () => void;
   connect: () => void;
   profile: () => void;
@@ -301,7 +304,10 @@ function LocalMessage({ message, actions }: { message: PrivateMessage; actions: 
           <strong>{message.proposal.title}</strong>
           <p className="preview">{message.proposal.message}</p>
           <div className="card-actions">
-            <button className="secondary" onClick={() => actions.task(message.proposal)}>
+            <button
+              className="secondary"
+              onClick={() => actions.task(message.proposal, false, message.id)}
+            >
               Review task
               <ChevronRight />
             </button>
@@ -454,13 +460,16 @@ export function Conversation({
   const bottom = useRef(true);
   const [jump, setJump] = useState(false);
   const feed = link && state.feeds[link.id];
-  const reply = state.replies[bot.id];
-  const messages = state.local.messages.filter((item) => item.botId === bot.id);
-  const events = [
-    ...messages,
-    ...state.local.links.filter((item) => item.botId === bot.id),
-    ...state.local.pending.filter((item) => item.botId === bot.id),
-  ].sort((a, b) => a.createdAt - b.createdAt);
+  const chatId = activeChat(state.local, bot.id)?.id;
+  const reply = state.replies[chatId ?? bot.id];
+  const belongs = inChat(bot.id, chatId);
+  const pending = state.local.pending.filter(belongs);
+  const messages = state.local.messages.filter(
+    (item) => belongs(item) && !pending.some((entry) => entry.proposalId === item.id),
+  );
+  const events = [...messages, ...state.local.links.filter(belongs), ...pending].sort(
+    (a, b) => a.createdAt - b.createdAt,
+  );
   const empty = !link && !events.length && reply === undefined;
 
   useLayoutEffect(() => {
@@ -572,22 +581,13 @@ export function Composer({
       thread.readOnly ||
       thread.archived ||
       thread.pendingRequestCount > 0);
-  const answering = !link && state.replies[bot.id] !== undefined;
+  const chatId = activeChat(state.local, bot.id)?.id;
+  const answering = !link && state.replies[chatId ?? bot.id] !== undefined;
   const working = !!thread?.activeRunId && isWorking(thread.status);
-  const preparing = !link && (!bot.model || draft);
-  const label = link
-    ? "Message T3"
-    : !bot.model
-      ? "Review task for T3"
-      : draft
-        ? "Draft task"
-        : "Message " + bot.name;
+  const preparing = !link && draft;
+  const label = link ? "Message T3" : draft ? "Draft task" : "Message " + bot.name;
   const submit = async () => {
     if (disabled || sending || answering || !text.trim()) return;
-    if (!link && !bot.model) {
-      actions.task({ message: text }, true);
-      return;
-    }
     setSending(true);
     if (request.current?.text !== text) request.current = { text, id: crypto.randomUUID() };
     try {
@@ -595,7 +595,7 @@ export function Composer({
       await run(
         link
           ? { type: "send", linkId: link.id, message: text, requestId: request.current.id }
-          : { type: "message", botId: bot.id, text, intent: draft ? "draft" : "chat" },
+          : { type: "message", botId: bot.id, chatId, text, intent: draft ? "draft" : "chat" },
       );
       if (link) setText("");
       setDraft(false);
@@ -612,7 +612,7 @@ export function Composer({
     const command =
       link && thread?.activeRunId
         ? run({ type: "interrupt", linkId: link.id, runId: thread.activeRunId })
-        : run({ type: "cancelReply", botId: bot.id });
+        : run({ type: "cancelReply", botId: bot.id, chatId });
     void command.catch((error) => actions.warn(errorMessage(error)));
   }
 
@@ -690,7 +690,7 @@ export function Composer({
           rows={1}
           disabled={!!disabled}
           readOnly={!!link && sending}
-          maxLength={link || !bot.model ? 120000 : 32000}
+          maxLength={link ? 120000 : 32000}
           placeholder={
             disabled
               ? !thread || feed?.error
@@ -741,14 +741,12 @@ export function Composer({
       <div className="composer-note">
         {link ? (
           "Replies go to this T3 thread"
-        ) : !bot.model ? (
-          "Review before sending to T3"
         ) : draft ? (
           "Only this message is used for the draft"
         ) : (
           <>
             <LockKeyhole />
-            Private · {bot.model}
+            {bot.model ? "Private · " + bot.model : "Private on this Mac"}
           </>
         )}
       </div>
