@@ -401,7 +401,8 @@ function render(state: Snapshot) {
 }
 window.loopy.listen((update) => {
   if ("reply" in update) {
-    if (latest) render({ ...latest, replies: { ...latest.replies, [update.botId]: update.reply } });
+    if (latest)
+      render({ ...latest, replies: { ...latest.replies, [update.replyKey]: update.reply } });
   } else render(update);
 });
 void window.loopy

@@ -121,7 +121,7 @@ NodeTest.test(
             [first, peer, sent],
           );
           await proof(page, "shared-thread");
-          const local = await NodeFSP.readFile(NodePath.join(app.profile, "chats.json"), "utf8");
+          const local = await NodeFSP.readFile(NodePath.join(app.profile, "chats-v2.json"), "utf8");
           NodeAssert.ok(!local.includes(peer) && !local.includes(first) && !local.includes(sent));
           NodeAssert.ok(
             !(await NodeFSP.readFile(NodePath.join(app.profile, "t3.bin"))).includes(host.endpoint),

@@ -82,7 +82,10 @@ async function start() {
   const folder = app.getPath("userData");
   const ollama = new Ollama(folder);
   app.once("before-quit", () => ollama.close());
-  const library = new Library(NodePath.join(folder, "chats.json"));
+  const library = new Library(
+    NodePath.join(folder, "chats-v2.json"),
+    NodePath.join(folder, "chats.json"),
+  );
   const win = new BrowserWindow({
     width: 1120,
     height: 780,

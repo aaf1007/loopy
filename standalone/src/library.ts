@@ -7,11 +7,13 @@ import {
   type PendingLaunch,
   type PrivateMessage,
 } from "./domain.ts";
+import { inChat } from "./chats.ts";
 import { Problem } from "./problem.ts";
 import type { Target, Task } from "./t3/thread.ts";
 
 const initial: LocalData = {
   version: 1,
+  chats: [],
   selectedBot: "loopy",
   selectedLink: null,
   theme: "dark",
@@ -50,11 +52,13 @@ type Environment = { environmentId: string };
 export class Library {
   readonly #file: string;
   data: LocalData;
-  constructor(file: string) {
+  constructor(file: string, previous?: string) {
     this.#file = file;
-    this.data = NodeFS.existsSync(file)
-      ? LocalData.parse(JSON.parse(NodeFS.readFileSync(file, "utf8")))
-      : structuredClone(initial);
+    const source = NodeFS.existsSync(file) ? file : previous;
+    this.data =
+      source && NodeFS.existsSync(source)
+        ? LocalData.parse(JSON.parse(NodeFS.readFileSync(source, "utf8")))
+        : structuredClone(initial);
   }
 
   private commit(patch: Partial<LocalData>) {
@@ -111,14 +115,60 @@ export class Library {
     }
     this.commit({
       bots,
+      chats: this.data.chats.filter((chat) => chat.botId !== botId),
       messages: this.data.messages.filter((item) => item.botId !== botId),
       links: this.data.links.filter((link) => link.botId !== botId),
       ...(this.data.selectedBot === botId ? { selectedBot: bots[0]!.id, selectedLink: null } : {}),
     });
   }
 
-  clear(botId: string) {
-    this.commit({ messages: this.data.messages.filter((item) => item.botId !== botId) });
+  checkChat(botId: string, chatId?: string) {
+    this.bot(botId);
+    if (chatId && !this.data.chats.some((item) => item.id === chatId && item.botId === botId)) {
+      throw new Problem("This conversation isn’t available for this bot.");
+    }
+  }
+
+  newChat(botId: string) {
+    this.bot(botId);
+    const chat = { id: NodeCrypto.randomUUID(), botId, title: "", selected: true };
+    const chats = this.data.chats.map((item) =>
+      item.botId === botId && item.selected ? { ...item, selected: false } : item,
+    );
+    this.commit({ chats: [chat, ...chats], selectedBot: botId, selectedLink: null });
+    return chat;
+  }
+
+  openChat(botId: string, chatId?: string) {
+    this.checkChat(botId, chatId);
+    const chats = this.data.chats.map((item) =>
+      item.botId === botId ? { ...item, selected: item.id === chatId } : item,
+    );
+    this.commit({ chats, selectedBot: botId, selectedLink: null });
+  }
+
+  renameChat(botId: string, chatId: string, title: string) {
+    this.checkChat(botId, chatId);
+    this.commit({
+      chats: this.data.chats.map((item) => (item.id === chatId ? { ...item, title } : item)),
+    });
+  }
+
+  deleteChat(botId: string, chatId: string) {
+    this.checkChat(botId, chatId);
+    const belongs = inChat(botId, chatId);
+    if (this.data.pending.some(belongs)) throw new Problem("Resolve pending task launches first.");
+    this.commit({
+      chats: this.data.chats.filter((item) => item.id !== chatId),
+      messages: this.data.messages.filter((item) => !belongs(item)),
+      links: this.data.links.map((item) => (belongs(item) ? { ...item, chatId: undefined } : item)),
+    });
+  }
+
+  clear(botId: string, chatId?: string) {
+    this.checkChat(botId, chatId);
+    const belongs = inChat(botId, chatId);
+    this.commit({ messages: this.data.messages.filter((item) => !belongs(item)) });
   }
 
   message(
@@ -126,9 +176,11 @@ export class Library {
     role: PrivateMessage["role"],
     text: string,
     proposal?: PrivateMessage["proposal"],
+    chatId?: string,
   ) {
-    this.bot(botId);
+    this.checkChat(botId, chatId);
     const message = {
+      chatId,
       id: NodeCrypto.randomUUID(),
       createdAt: Date.now(),
       botId,
@@ -136,7 +188,15 @@ export class Library {
       text,
       proposal,
     };
-    this.commit({ messages: [...this.data.messages, message] });
+    const chats =
+      chatId && role === "user"
+        ? this.data.chats.map((chat) =>
+            chat.id === chatId && !chat.title
+              ? { ...chat, title: text.trim().replace(/\s+/g, " ").slice(0, 60) }
+              : chat,
+          )
+        : this.data.chats;
+    this.commit({ chats, messages: [...this.data.messages, message] });
   }
 
   begin(
@@ -144,8 +204,9 @@ export class Library {
     host: Environment & { grantId: string },
     project: string,
     task: Task,
+    chatId?: string,
   ): PendingLaunch {
-    this.bot(botId);
+    this.checkChat(botId, chatId);
     if (
       this.data.pending.some(
         (entry) =>
@@ -156,6 +217,7 @@ export class Library {
     )
       throw new Problem("This request is already pending. Check its status before trying again.");
     const pending: PendingLaunch = {
+      ...(chatId ? { chatId } : {}),
       id: NodeCrypto.randomUUID(),
       botId,
       environmentId: host.environmentId,
@@ -190,6 +252,7 @@ export class Library {
       return existing;
     }
     const link = {
+      chatId: entry.chatId,
       id,
       botId,
       environmentId,
@@ -206,14 +269,21 @@ export class Library {
     return link;
   }
 
-  attach(botId: string, host: Environment, project: string, row: Target & { title: string }) {
-    this.bot(botId);
+  attach(
+    botId: string,
+    host: Environment,
+    project: string,
+    row: Target & { title: string },
+    chatId?: string,
+  ) {
+    this.checkChat(botId, chatId);
     const previous = this.data.links.find(
       (link) => link.threadId === row.threadId && link.environmentId === host.environmentId,
     );
     if (previous)
       throw new Problem("This thread is already linked to " + this.bot(previous.botId).name + ".");
     const link: Link = {
+      chatId,
       id: NodeCrypto.randomUUID(),
       botId,
       environmentId: host.environmentId,

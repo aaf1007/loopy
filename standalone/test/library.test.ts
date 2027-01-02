@@ -90,3 +90,51 @@ NodeTest.test("model preferences belong to one bot and are cleared on disconnect
   reopened.disconnect();
   NodeAssert.equal(reopened.bot("bolt").codingModel, undefined);
 });
+
+NodeTest.test("opening an older profile leaves its main chat intact for the previous app", (t) => {
+  const original = fixture(t);
+  const file = original + ".v2";
+  const legacy = new Library(original);
+  legacy.message("loopy", "user", "old message");
+  const previous = { ...legacy.data, chats: undefined };
+  NodeFS.writeFileSync(original, JSON.stringify(previous));
+  const library = new Library(file, original);
+  NodeAssert.deepEqual(library.data.chats, []);
+  const chat = library.newChat("loopy");
+  library.message("loopy", "user", "Caption  export\nnotes", undefined, chat.id);
+  library.newChat("bolt");
+  const reopened = new Library(file, original);
+  NodeAssert.equal(
+    reopened.data.chats.find((item) => item.id === chat.id)?.title,
+    "Caption export notes",
+  );
+  NodeAssert.equal(reopened.data.messages[0]?.chatId, undefined);
+  NodeAssert.equal(reopened.data.messages[1]?.chatId, chat.id);
+  NodeAssert.equal(NodeFS.readFileSync(original, "utf8"), JSON.stringify(previous));
+  NodeAssert.throws(() => reopened.openChat("bolt", chat.id));
+  NodeAssert.throws(() => reopened.message("bolt", "user", "wrong owner", undefined, chat.id));
+  reopened.clear("loopy", chat.id);
+  NodeAssert.deepEqual(
+    reopened.data.messages.map((item) => item.text),
+    ["old message"],
+  );
+});
+
+NodeTest.test("a task follows its originating conversation through a switch and recovery", (t) => {
+  const file = fixture(t);
+  const library = new Library(file);
+  const original = library.newChat("bolt");
+  const launch = library.begin("bolt", host, "Cue", task, original.id);
+  NodeAssert.throws(() => library.deleteChat("bolt", original.id), /pending/);
+  const other = library.newChat("bolt");
+  library.renameChat("bolt", other.id, "Another topic");
+  const reopened = new Library(file);
+  const link = reopened.finish(launch, { threadId: "test", projectId: "cue" });
+  NodeAssert.equal(link.chatId, original.id);
+  NodeAssert.equal(reopened.data.chats.find((item) => item.selected)?.id, other.id);
+  reopened.deleteChat("bolt", original.id);
+  NodeAssert.equal(reopened.link(link.id, host).chatId, undefined);
+  NodeAssert.equal(reopened.data.chats[0]?.title, "Another topic");
+  reopened.deleteBot("bolt");
+  NodeAssert.deepEqual(reopened.data.chats, []);
+});
