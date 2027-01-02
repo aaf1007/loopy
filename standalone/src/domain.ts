@@ -55,7 +55,12 @@ const Reference = z.object({
 });
 const PendingLaunch = Reference.extend({ grantId: Id, task: Task, proposalId: Id.optional() });
 export type PendingLaunch = z.infer<typeof PendingLaunch>;
-const Link = Reference.extend({ projectId: Id, threadId: Id, title: z.string() });
+const Link = Reference.extend({
+  projectId: Id,
+  threadId: Id,
+  title: z.string(),
+  delivery: z.object({ key: z.string(), at: z.number(), unread: z.boolean() }).optional(),
+});
 export type Link = z.infer<typeof Link>;
 const Theme = z.enum(["dark", "light", "system"]);
 export const LocalData = z.object({

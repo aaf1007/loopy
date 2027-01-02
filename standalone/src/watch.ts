@@ -13,14 +13,17 @@ import {
 type Source = Pick<T3, "read" | "wait" | "question">;
 type Listener = {
   update: () => void;
-  attention: (state: string) => void;
+  attention: (state: string, key: string) => void;
   lost: (error: Offline | SignInRequired) => void;
 };
 
 function attentionKey(thread: Thread | null) {
   if (!thread) return null;
-  if (thread.pendingRequestCount) return thread.pendingQuestionRequestIds?.[0] ?? "approval";
-  return isWorking(thread.status) ? null : thread.latestRunId + "/" + thread.status;
+  const run = thread.latestRunId ?? thread.runCount;
+  if (thread.pendingRequestCount)
+    return JSON.stringify([run, thread.pendingQuestionRequestIds?.[0] ?? "approval"]);
+  if (isWorking(thread.status) || thread.status === "idle") return null;
+  return JSON.stringify([run, thread.status]);
 }
 
 export class Watch {
@@ -130,12 +133,9 @@ export class Watch {
         earlier:
           this.#focused && (tail && !rolledBack ? current.earlier : page.earlierPosition != null),
       };
-      if (
-        before.thread &&
-        attentionKey(thread) &&
-        attentionKey(thread) !== attentionKey(before.thread)
-      ) {
-        this.#listener.attention(threadState(thread));
+      const event = attentionKey(thread);
+      if (event && event !== attentionKey(before.thread)) {
+        this.#listener.attention(threadState(thread), event);
       }
       if (
         before.thread?.updatedAt !== thread.updatedAt ||

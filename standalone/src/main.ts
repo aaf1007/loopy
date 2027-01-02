@@ -127,7 +127,11 @@ async function start() {
       });
       notice.on("click", () => {
         activate();
-        void service.run({ type: "choose", botId: link.botId, linkId: link.id }).catch(() => {});
+        const source = library.data.links.find((item) => item.id === link.id);
+        if (source)
+          void service
+            .run({ type: "openChat", botId: source.botId, chatId: source.chatId })
+            .catch(() => {});
       });
       notice.show();
     },

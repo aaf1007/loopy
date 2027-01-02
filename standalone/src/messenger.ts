@@ -114,8 +114,13 @@ export class Messenger {
     if (this.#watches.has(link.id)) return;
     const watch = new Watch(link, client, {
       update: () => this.#emit(),
-      attention: (state) => {
-        if (this.#library.data.notifications) this.#shell.notify(state, link);
+      attention: (state, key) => {
+        try {
+          const changed = this.#library.deliver(link.id, key, this.#visible);
+          if (changed && this.#library.data.notifications) this.#shell.notify(state, changed);
+        } catch (error) {
+          this.#notice = reason(error);
+        }
       },
       lost: (error) => this.#failure(client, error),
     });
@@ -130,10 +135,7 @@ export class Messenger {
 
   #nextPreview() {
     if (!this.#visible || this.#closed) return;
-    const { selectedBot } = this.#library.data;
-    const candidates = [...this.#watches.values()].filter(
-      (watch) => watch.link.botId === selectedBot && watch.idle,
-    );
+    const candidates = [...this.#watches.values()].filter((watch) => watch.idle);
     if (candidates.length) void candidates[this.#lastChecked++ % candidates.length]!.refresh();
   }
 
@@ -153,7 +155,14 @@ export class Messenger {
     if (selectedLink) void this.#watches.get(selectedLink)?.focus(visible);
     else if (visible) this.#nextPreview();
     if (visible && this.#connection.view.state === "offline") void this.#connection.connect();
-    if (visible) this.#emit();
+    if (visible) {
+      try {
+        this.#library.markVisible();
+      } catch (error) {
+        this.#notice = reason(error);
+      }
+      this.#emit();
+    }
   }
 
   async browse(input: Browse) {
