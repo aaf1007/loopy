@@ -50,24 +50,33 @@ function page(text: string, extra: Partial<Thread> = {}, changes: Partial<Messag
   };
 }
 
-function fixture(read: () => Promise<Page>) {
+function fixture(
+  read: () => Promise<Page>,
+  question: (requestId: string) => Promise<{ requestId: string; questions: [] }> = async (
+    requestId,
+  ) => ({
+    requestId,
+    questions: [],
+  }),
+) {
   const received: string[] = [];
+  let updates = 0;
   const watch = new Watch(
     link,
     {
       read,
       wait: async () => ({ timedOut: true, status: "running" }),
-      question: async (_target, requestId) => ({ requestId, questions: [] }),
+      question: async (_target, requestId) => question(requestId),
     },
     {
-      update: () => {},
+      update: () => updates++,
       attention: (state) => received.push(state),
       lost: (error) => {
         throw error;
       },
     },
   );
-  return { watch, received };
+  return { watch, received, updates: () => updates };
 }
 
 NodeTest.test(
@@ -115,6 +124,72 @@ NodeTest.test(
   },
 );
 
+NodeTest.test(
+  "an unfocused watcher loads a pending question without retaining messages",
+  async (t) => {
+    const current = page("answer", {
+      pendingRequestCount: 1,
+      pendingQuestionRequestIds: ["q"],
+    });
+    const { watch } = fixture(async () => current);
+    t.after(() => watch.close());
+    await watch.focus(false);
+    NodeAssert.equal(watch.feed.question?.requestId, "q");
+    NodeAssert.deepEqual(watch.feed.messages, []);
+  },
+);
+
+NodeTest.test(
+  "pending question identity and run changes update even when the count stays fixed",
+  async (t) => {
+    let current = page("answer", {
+      pendingRequestCount: 1,
+      pendingQuestionRequestIds: ["q1"],
+    });
+    const { watch, updates } = fixture(async () => current);
+    t.after(() => watch.close());
+    await watch.focus(false);
+    const first = updates();
+    current = page("answer", {
+      pendingRequestCount: 1,
+      pendingQuestionRequestIds: ["q2"],
+    });
+    await watch.refresh();
+    NodeAssert.equal(watch.feed.question?.requestId, "q2");
+    NodeAssert.ok(updates() > first);
+    const second = updates();
+    current = page("new run", { latestRunId: "run-2" }, { runId: "run-2" });
+    await watch.refresh();
+    NodeAssert.equal(watch.feed.preview, "new run");
+    NodeAssert.ok(updates() > second);
+  },
+);
+
+NodeTest.test(
+  "failed question reads leave a safe empty question and rollback clears stale preview",
+  async (t) => {
+    let current = page("old answer", { itemCount: 2 });
+    const { watch } = fixture(
+      async () => current,
+      async () => {
+        throw new Error("gone");
+      },
+    );
+    t.after(() => watch.close());
+    await watch.focus(false);
+    current = page("", {
+      itemCount: 1,
+      status: "rolled_back",
+      pendingRequestCount: 1,
+      pendingQuestionRequestIds: ["q"],
+    });
+    await watch.refresh();
+    NodeAssert.equal(watch.feed.preview, "");
+    NodeAssert.equal(watch.feed.question, undefined);
+    NodeAssert.deepEqual(watch.feed.messages, []);
+  },
+);
+
 NodeTest.test("a partial answer can be expanded, and the next update keeps the text", async (t) => {
   const partial = page("part ", {}, { textTruncated: true, nextTextOffset: 5 });
   const pages = [partial, page("two"), partial];
@@ -154,5 +229,30 @@ NodeTest.test(
       watch.feed.messages.map((item) => item.text),
       ["past", "part two"],
     );
+  },
+);
+
+NodeTest.test(
+  "a rollback replaces a focused transcript starting before the old cursor",
+  async (t) => {
+    let rolledBack = false;
+    const restored = page("restored", { itemCount: 1, status: "rolled_back" }, { position: 1 });
+    const watch = new Watch(
+      link,
+      {
+        read: async (_target, options) => {
+          if (!rolledBack) return page("superseded", { itemCount: 2 });
+          return options?.afterPosition == null ? restored : { ...restored, items: [] };
+        },
+        wait: async () => ({ timedOut: true, status: "running" }),
+        question: async (_target, requestId) => ({ requestId, questions: [] }),
+      },
+      { update() {}, attention() {}, lost: NodeAssert.fail },
+    );
+    t.after(() => watch.close());
+    await watch.focus(true);
+    rolledBack = true;
+    await watch.refresh();
+    NodeAssert.deepEqual(watch.feed.messages, restored.items);
   },
 );

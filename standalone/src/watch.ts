@@ -82,19 +82,17 @@ export class Watch {
       let page = await this.#source.read(this.link, options);
       if (this.#version !== version) return;
       const rolledBack =
-        !!last &&
-        (page.thread.itemCount < (before.thread?.itemCount ?? 0) ||
-          (!page.items.length && page.thread.status === "rolled_back"));
-      if (rolledBack) page = await this.#source.read(this.link);
+        page.thread.itemCount < (before.thread?.itemCount ?? 0) ||
+        (page.thread.status === "rolled_back" && before.thread?.status !== "rolled_back");
+      if (rolledBack && last) page = await this.#source.read(this.link);
       if (this.#version !== version) return;
       const { thread, items } = page;
       const requestId = thread.pendingQuestionRequestIds?.[0];
-      const question =
-        requestId && this.#focused
-          ? before.question?.requestId === requestId
-            ? before.question
-            : await this.#source.question(this.link, requestId).catch(() => undefined)
-          : undefined;
+      const question = requestId
+        ? before.question?.requestId === requestId
+          ? before.question
+          : await this.#source.question(this.link, requestId).catch(() => undefined)
+        : undefined;
       if (this.#version !== version) return;
       const reply = items.findLast(
         (item) =>
@@ -104,7 +102,7 @@ export class Watch {
       );
       const preview =
         reply?.text?.trim().slice(0, 380) ??
-        (before.thread?.latestRunId === thread.latestRunId ? before.preview : "");
+        (!rolledBack && before.thread?.latestRunId === thread.latestRunId ? before.preview : "");
       const current = this.feed;
       const tail = current.messages.at(-1);
       const messages = !this.#focused
@@ -142,11 +140,13 @@ export class Watch {
       if (
         before.thread?.updatedAt !== thread.updatedAt ||
         before.thread?.status !== thread.status ||
+        before.thread?.latestRunId !== thread.latestRunId ||
         before.preview !== preview ||
         before.question !== question ||
         before.error ||
         before.messages.length !== messages.length ||
         before.thread?.pendingRequestCount !== thread.pendingRequestCount ||
+        before.thread?.pendingQuestionRequestIds?.[0] !== requestId ||
         last?.updatedAt !== messages.at(-1)?.updatedAt ||
         last?.status !== messages.at(-1)?.status
       ) {
